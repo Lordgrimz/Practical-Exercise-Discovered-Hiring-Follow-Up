@@ -16,6 +16,25 @@ async function spreadsheet(page: Page, filename: string, scope: Page | Locator =
   return parsed.data
 }
 
+test('a tagged application stays out of the 26-application summary and downloaded CSV', async ({ openApp, page }) => {
+  await useTestClipboard(page)
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  const names = Array.from({ length: 26 }, (_, i) => 'Applicant ' + i)
+  const rows = names.map((name, i) => name + ',a' + i + '@example.com,Tech,Dana Wu,New candidate,2026-11-20')
+  rows.unshift('<b>Dee</b>,dee@example.com,Plumber,Dana Wu,Offer Sent,2026-11-01')
+  await page.getByTestId('file').setInputFiles({name:'tagged.csv',mimeType:'text/csv',buffer:Buffer.from([header,...rows].join('\n'))})
+  await expect(page.getByTestId('review-toggle')).toHaveText('Review 1 excluded')
+  expect(await copyText(page, 'subject')).toContain('26 applications')
+  const { plain, html } = await copyEmail(page)
+  for (const body of [plain, html]) {
+    expect(body).toContain('26 applications')
+    expect(body).not.toMatch(/Dee|Offer Sent|Plumber/)
+  }
+  const data = await spreadsheet(page, 'Dana-Wu-2026-11-30.csv')
+  expect(data.map(record => record[0])).toEqual(names)
+})
+
 test('the 26th qualifying application switches to a summary and a safe manager CSV', async ({ openApp, page }) => {
   await useTestClipboard(page)
   await openApp()

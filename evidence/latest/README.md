@@ -10,7 +10,9 @@ The [messy export](../../tests/fixtures/messy.csv) contains two deliberate error
 | [Only the status corrected](status-only.png) | With **New candidate** as the status, the name still needs correction. Mike’s email leaves out this application. |
 | [Both fields corrected](corrected.png) | With **Dee** as the name, the application appears in Mike’s draft. |
 
-The review list preserves `<b>Dee</b>` as plain text so the office manager can find the error. The original status also appears as text. Adding 24 eligible applications to the second example produced a 26-row download for Mike. The application with the invalid name stayed out of the spreadsheet.
+The review list preserves `<b>Dee</b>` as plain text so the office manager can find the error. The original status also appears as text.
+
+Four Playwright tests run against the offline HTML. The [workflow tests](../../tests/e2e/workflow.spec.ts) check the candidate name, email, job title and hiring manager filters, then cover both correction steps above. They check the plain and formatted versions of the copied email. The [download test](../../tests/e2e/large.spec.ts) imports 26 valid applications plus one with a tagged name. It checks that the summary counts only 26 and that the downloaded CSV contains exactly those 26 names.
 
 ![Row 6 held for an invalid candidate name after correcting the status](status-only.png)
 
@@ -19,8 +21,8 @@ The review list preserves `<b>Dee</b>` as plain text so the office manager can f
 [Full test output and standalone file checksum](tests.txt)
 
 - **112 unit tests** passed in each time zone, New York and Auckland. Type checking also passed.
-- **27 offline browser tests** passed, including email previews, copying, issue counts and closing dialogs without saving.
-- **3 large-file tests** passed. With 10,000 rows, the first draft was available in 273 ms for two managers and 311 ms for 100 managers.
+- **30 offline browser tests** passed, including email previews, copying, issue counts and closing dialogs without saving.
+- **4 spreadsheet and large-file tests** passed. With 10,000 rows, the first draft was available in 281 ms for two managers and 398 ms for 100 managers.
 
 These are automated checks on one computer. They do not measure how long someone takes to review or send the emails.
 

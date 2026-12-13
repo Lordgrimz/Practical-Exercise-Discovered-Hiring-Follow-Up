@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect, content, loadSample, date, sample, useTestClipboard, openFilters, copyText, copyEmail, rendersHtml, csv, header } from './offline'
 import expected from '../fixtures/sample-expected.json' with { type: 'json' }
 import type { Page } from '@playwright/test'
@@ -486,6 +487,87 @@ test('a clean week with nothing due has no copy buttons, and malformed rows disp
   }
   await page.getByTestId('managers-tab').click()
   await expect(page.getByTestId('body')).not.toHaveText(/Ivy Jones|Jo King|<script>/)
+})
+
+test('tagged fields have separate issue filters and only trusted managers receive drafts', async ({ openApp, page }) => {
+  await useTestClipboard(page)
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  await page.getByTestId('file').setInputFiles(csv([
+    header,
+    '<b>Dee</b>,dee@example.com,Driver,Lee,New candidate,2026-11-20',
+    'Pat,<i>pat@example.com</i>,Driver,Lee,New candidate,2026-11-20',
+    'Tim,tim@example.com,<b>Painter</b>,Lee,New candidate,2026-11-20',
+    'Kay,kay@example.com,Driver,<b>Lee</b>,New candidate,2026-11-20',
+    "O'Neil,oneil@example.com,A&B,Lee,New candidate,2026-11-20",
+  ].join('\n')))
+  await expect(page.getByTestId('manager')).toHaveCount(1)
+  await expect(manager(page, 'Lee')).toContainText('3 excluded')
+  await expect(page.getByTestId('review-toggle')).toHaveText('Review 4 excluded')
+  const { plain, html } = await copyEmail(page)
+  expect(plain).toContain("O'Neil · A&B")
+  for (const body of [plain, html]) expect(body).not.toMatch(/Dee|Pat|Tim|Kay|Painter/)
+  await page.getByTestId('review-toggle').click()
+  await openFilters(page)
+  const row = page.getByTestId('candidate-row')
+  for (const [field, value] of [
+    ['candidate name', '<b>Dee</b>'], ['email', '<i>pat@example.com</i>'],
+    ['job title', '<b>Painter</b>'], ['hiring manager', '<b>Lee</b>'],
+  ]) {
+    await page.getByTestId('filter-issue').selectOption({ label: 'Invalid ' + field + ' (1)' })
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('Invalid ' + field)
+    const number = await row.getAttribute('data-row')
+    await page.getByLabel('Details for row ' + number, { exact: true }).click()
+    const details = page.locator('#candidate-details-' + number)
+    await expect(details).toContainText(value)
+    await expect(details.locator('b, i, script')).toHaveCount(0)
+  }
+})
+
+async function correctedStatus() {
+  const messy = await readFile('tests/fixtures/messy.csv', 'utf8')
+  return messy.replace('<script>alert(1)</script>', 'New candidate')
+}
+
+test('repairing only the status leaves the tagged name excluded on reimport', async ({ openApp, page }) => {
+  await useTestClipboard(page)
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  const file = page.getByTestId('file')
+  await file.setInputFiles('tests/fixtures/messy.csv')
+  await page.getByTestId('review-toggle').click()
+  const row = page.locator('[data-testid="candidate-row"][data-row="6"]')
+  await expect(row).toContainText('Unknown status · Invalid candidate name')
+  await expect(row).toContainText('<script>alert(1)</script>')
+  await expect(row.locator('b, script')).toHaveCount(0)
+  await file.setInputFiles(csv(await correctedStatus()))
+  await manager(page, 'Mike Torres').click()
+  const { plain, html } = await copyEmail(page)
+  for (const body of [plain, html]) expect(body).not.toContain('Dee')
+  await page.getByTestId('review-toggle').click()
+  await expect(row).toContainText('Invalid candidate name')
+  await expect(row).not.toContainText('Unknown status')
+  await expect(row).toContainText('Correct the candidate name')
+})
+
+test('correcting both fields on reimport adds Dee only to Mike’s email', async ({ openApp, page }) => {
+  await useTestClipboard(page)
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  const file = page.getByTestId('file')
+  const statusOnly = await correctedStatus()
+  await file.setInputFiles(csv(statusOnly))
+  await expect(page.getByTestId('review-toggle')).toHaveText('Review 9 excluded')
+  await file.setInputFiles(csv(statusOnly.replace('<b>Dee</b>', 'Dee')))
+  await expect(page.getByTestId('review-toggle')).toHaveText('Review 8 excluded')
+  await manager(page, 'Dana Wu').click()
+  await expect(page.getByTestId('body')).not.toContainText('Dee')
+  await manager(page, 'Mike Torres').click()
+  const { plain, html } = await copyEmail(page)
+  expect(plain).toContain('Dee · Plumber')
+  expect(html).toContain('<strong>Dee</strong>')
+  expect(await rendersHtml(page.getByTestId('body'), html)).toBe(true)
 })
 
 test('each wait changes only its status, and each wording field changes only its own text', async ({openApp,page}) => {
