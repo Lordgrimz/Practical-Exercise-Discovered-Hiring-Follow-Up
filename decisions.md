@@ -1,6 +1,8 @@
 # Discovered weekly candidate follow-up
 
-**December 13, 2026 · Pre-build decisions.** We chose Option A, a standalone HTML file that prepares one copy-ready email per hiring manager. The checklist tracks decisions, not implementation or test results.
+**December 13, 2026 · Pre-build decisions.** We chose Option A, a standalone HTML file that prepares one copy-ready email per hiring manager.
+
+**December 14, 2026 · Timing revision.** The [research and Monday examples](follow-up-research.md) explain why we changed the original three-day and seven-day assumptions. Gap 1 and the sample expectations below reflect this revision. The [original plan](plan.md) preserves the pre-build baseline.
 
 The [exercise instructions](instructions.txt) and [sample export](sample.csv) are unchanged copies of the [original brief](https://docs.google.com/document/d/1gD-sDbaTihce_jH2g2Te5iVoVLyqhkF3r50EL3lOPVw/edit) and [sample spreadsheet](https://docs.google.com/spreadsheets/d/1Dcgg6pNNukLatrwkD9ekg5Cna5KqsZMnXOROBf4lqFY/edit).
 
@@ -10,11 +12,11 @@ See the [glossary](GLOSSARY.md) for the distinction between an application, a fo
 
 Round 1 settled the core rules. Round 2 settled the edge cases. Round 3 settled the office manager's workflow. Round 4 defined completion, verification, and the questions we would ask the customer.
 
-- [x] **Gap 1 · Definition of stuck** — Let the office manager set a waiting period for each active status. Start with the three-day and seven-day defaults.
+- [x] **Gap 1 · Definition of stuck** — Start with two-day and seven-day waits. Always review active applications after a week.
 - [x] **Gap 2 · Date calculations** — Count calendar days in status through a visible reporting date.
 - [x] **Gap 3 · Data cleaning** — Hold rows with blank candidate emails for review and process the remaining rows.
 - [x] **Gap 4 · Deduplication** — Normalize before matching by candidate email and job. Keep separate jobs and hold conflicts.
-- [x] **Gap 5 · Exception handling** — Prioritize actionable exceptions. Report missing fields on closed applications separately.
+- [x] **Gap 5 · Exception handling** — Name each issue and show the next step. List records due for review first. Report missing fields on closed applications separately.
 - [x] **Gap 6 · Email generation** — Use one configurable shared template and read-only manager previews. Group by action, oldest first within each section. Track successful copies for the current session.
 - [x] **Gap 7 · Definition of done** — Verify counts, email contents, edge cases, browser workflow, and the 10,000-row performance target.
 
@@ -28,7 +30,7 @@ The tool uses the supplied CSV alone. It prepares emails **to hiring managers**.
 | --- | --- | --- |
 | 1 · Export coverage | Evaluate every supplied row without another date filter. Status dates span November 10–30, but coverage is unknown. Label results “Based on this CSV.” | If the file covers only new applicants, explain that older applications may be absent. The tool cannot recover omitted rows. |
 | 2 · Status Date | Treat it as the day the application entered its current status. | If routine edits reset the date, label the number as days since the recorded update and explain that time in status cannot be established. |
-| 3 · Waiting periods | By default, flag completed assessments and interview requests on day 4 and other active statuses on day 8. | The office manager can change each active status separately. The selected thresholds determine which rows qualify. |
+| 3 · Waiting periods | By default, flag completed assessments, interview requests and new applications on day 3. Check the remaining active statuses on day 8. | Change each status separately. A longer wait still allows a weekly check on day 8. |
 | 4 · Status meaning | Verify whether an assessment invitation went out before recommending another send. | If Send Assessment reliably means a pending task, recommend sending it. If dispatch is automatic, recommend checking for completion. |
 | 5 · Expected waits | After the configured waiting period (seven days by default), put scheduled interviews and offers under Please verify. Never infer that an interview was missed or an offer expired. | A different Monday reporting rule could change when these entries appear or what the manager is asked to check. |
 | 6 · Conflicting rows | Hold conflicting records together for review and keep different jobs separate. | A reliable rule for identifying the current row could resolve some conflicts and change which applications enter a draft. |
@@ -66,15 +68,19 @@ Browser storage for a local HTML file can be unavailable or vary by file locatio
 
 ## Gap 1 · Definition of stuck
 
-The office manager can configure **Flag after (calendar days)** separately for each of the six active statuses. Use whole, nonnegative numbers. Flag an application when days in status exceed its selected threshold. A setting of 3 first flags on day 4. Rejected stays closed and has no configurable threshold. Changing a threshold affects timing only. Each application retains its status-specific reason and action.
+An active application needs attention when **days in status exceed the configured wait or exceed seven calendar days**. The customer explicitly asked to see anything sitting in one status for more than a week. The earlier two-day checks are working assumptions. A Friday assessment reaches Monday's list at three days instead of ten.
 
-Applying or resetting thresholds recalculates the current CSV's classifications, review priorities, counts, and drafts without requiring another import. Clear copy progress for changed messages. Missing data or conflicts can still prevent an application from entering an email.
+The office manager can set a whole, nonnegative wait for each of the six active statuses. If the status wait has passed, use the action below. If only the weekly rule applies, use **Please verify** and check progress without prompting early outreach. For example, an application aged eight days with a ten-day wait gets a weekly check. On day eleven the regular action applies. Include the application only once, even when both rules apply. An undisputed Rejected application stays closed.
+
+Keep the two action groups. Age alone cannot establish a missed call, booking or deadline. Fourteen of the sixteen applications in the sample emails are older than seven days, so a critical label at that age would do little to prioritize work.
+
+Applying or resetting thresholds recalculates classifications, issue labels, counts and drafts without requiring another import. Clear copy progress for changed messages. Missing data or conflicts can still prevent an application from entering an email.
 
 | Recorded status | Default wait (days) | First day flagged by default | Type | Suggested action |
 | --- | ---: | ---: | --- | --- |
-| Assessment Completed | 3 | 4 | Follow-up | Check whether anyone has made contact. If needed, call to discuss next steps. |
-| Interview Requested | 3 | 4 | Follow-up | Check for a booking. If none exists, resend the invitation or call. |
-| New candidate | 7 | 8 | Follow-up | Review the application and record the next step. |
+| Assessment Completed | 2 | 3 | Follow-up | Check whether anyone has made contact. If needed, call to discuss next steps. |
+| Interview Requested | 2 | 3 | Follow-up | Check for a booking. If none exists, resend the invitation or call. |
+| New candidate | 2 | 3 | Follow-up | Review the application and record the next step. |
 | Send Assessment | 7 | 8 | Verification | Check whether the invitation went out. Send it only if still pending. |
 | Interview Scheduled | 7 | 8 | Verification | Check the interview date. If it has passed, record the outcome. |
 | Offer Sent | 7 | 8 | Verification | Check whether a response has come in and whether follow-up is due. |
@@ -86,7 +92,7 @@ The status and date show recorded progress only. A missing later status cannot e
 
 Default the reporting date to the office manager's local date and allow changes for historical exports. Show the latest valid status date separately as a reference. Include the selected reporting date in each email.
 
-Count calendar days from the status date to the reporting date, ignoring time of day. Same day counts as zero. Report **days in status**. With default thresholds on November 30, Lena Smith's November 27 assessment is 3 days old and does not qualify. Ivan Santos's November 26 Office Assistant assessment is 4 days old and qualifies. Raising Assessment Completed to 7 days removes Ivan's entry while leaving his recorded age unchanged.
+Count calendar days from the status date to the reporting date, ignoring time of day. Same day counts as zero. On November 30, Lena Smith's November 27 assessment is three days old and Ivan Santos's November 26 Office Assistant assessment is four days old. Both qualify. Raising Assessment Completed to seven days removes both entries without changing their recorded ages.
 
 ## Gap 3 · Data cleaning
 
@@ -123,13 +129,21 @@ Rosa's HVAC Technician application on row 7 remains eligible for Mike's list ind
 
 **Closed applications.** An undisputed Rejected row with a missing manager or date counts as closed. List missing fields in the data quality summary only. The office manager has no hiring action to take on that row.
 
-**Option A · Informational only.** The **Records excluded from emails** notice stays visible above the inbox when records are held. The office manager can copy valid drafts without opening, acknowledging or resolving any exceptions. Show the urgent count and explain that valid messages are ready. The expandable table covers only held records. Show priority first, then group by job. Include source rows, reasons, and suggested corrections. Count each held row once. If a conflict or an unknown date prevents a reliable timing decision, use “Cannot determine” even when other fields are also missing.
+**Option B · Issue with timing context.** Tell the office manager what is wrong and what to do next. Use the same short issue labels in the manager preview and Candidates. Keep valid drafts available while the office manager resolves exclusions.
 
-| Priority | Meaning | November 30 sample |
+| Issue shown | Next step | November 30 sample |
 | --- | --- | ---: |
-| High · Follow-up needed | Meets the timing rule but cannot enter a draft | 5 unassigned rows |
-| Medium · Cannot determine | Timing or current status is uncertain | 5 undated rows and 4 conflicting rows |
-| Low · Missing information | Below threshold with information missing | 4 unassigned rows |
+| No hiring manager · Follow-up due | Assign a manager | 5 |
+| Missing status date | Add the date | 4 |
+| No hiring manager · Missing status date | Add both details | 1 |
+| Conflicting records | Resolve the conflict | 4 |
+| No hiring manager · Still waiting | Assign a manager before review is due | 4 |
+
+Show records due for review first, then records with uncertain timing, then those still waiting. Keep conflicting rows together. A missing or invalid date, unknown status or unresolved conflict prevents a reliable timing label. Use **Weekly review** for a check triggered only by the one-week rule.
+
+**Review 18 excluded** opens the full review list. **5 due without a manager** opens the subset that lacks a manager and meets either timing rule. Hide the second shortcut when that subset is empty. A record with a manager and a missing email can need attention but must stay out of the unassigned count. Recalculate both counts from the current report.
+
+When either shortcut opens Candidates, show the purpose of the list and how to correct the records in Discovered. Replace the email action buttons with these instructions while reviewing exclusions. Keep the active filters visible so the office manager can narrow by issue or return to all records.
 
 Show every issue for a row but count that row once. Eli Kim's Electrician application on row 45 lacks both a manager and a date. Ten unassigned rows plus five undated rows therefore represent 14 distinct rows. Four additional conflicting rows bring the review total to 18.
 
@@ -137,13 +151,17 @@ Link each manager's held count to the relevant rows. Keep unassigned records in 
 
 ## Gap 6 · Email generation
 
-Prepare one plain-text draft per manager with at least one qualifying application. Use a named greeting and put the count and reporting date in the subject. Use **Follow-up needed** first and **Please verify** second. Order each section by days in status, oldest first. Include each application once with the candidate, job, recorded status, elapsed days, reason, and action. Keep exceptions in the app.
+Prepare one draft per manager with qualifying applications. Use a named greeting and put the count and reporting date in the subject. Use **Follow-up needed** first and **Please verify** second. Group by status and action, oldest first within each group. Show the configured wait, elapsed days, reason and next action. For more than 25 applications, summarize the groups in the email and include the individual details in the downloadable CSV. Explain a weekly check separately when the configured wait has yet to pass. Keep held records in the app.
 
 When a manager has no qualifying applications, show an in-app confirmation and generate no email. Keep any unresolved records visible so an empty draft list cannot conceal missing information.
 
 ### Customizing and copying emails
 
-Start with a working default template so the office manager can copy drafts immediately. She can configure the shared subject, greeting, introduction, and sign-off. Save that wording as a preference and apply it to every manager's preview. The app supplies each manager's own list, including the required candidate details and actions. Wording changes leave classifications, routing, and source records intact.
+Start with a working default template. In **Settings → Email wording**, let the office manager edit one shared subject, greeting, introduction and sign-off. Provide buttons to insert `{Manager}`, `{Applications}` and `{Date}` at the cursor. Keep all three in the subject so a manager can identify the list and reporting period before opening the message. The count includes the correct singular or plural noun.
+
+Show a live preview for the selected manager before applying changes. With no eligible drafts, label the example clearly. Treat wording as plain text and generate the formatted and plain-text versions from the same facts. Keep candidate details, actions, waits and spreadsheet instructions under the app's control. This lets the office manager change the tone without accidentally removing a required step.
+
+Save the unfilled template only. Preserve existing custom wording and waits when upgrading from subject and greeting prefixes. A preview selection must never change routing or copy progress. Apply wording changes across managers without changing classifications or source records.
 
 Each manager's subject and body are read-only and selectable. The office manager adds personal notes after pasting into her email client. This keeps a single source for shared wording and avoids having to reconcile individual edits when the template changes.
 
@@ -153,17 +171,27 @@ Importing a replacement CSV clears previous results, drafts, and copy progress. 
 
 ### Example excerpt for the November 30 sample run
 
-> **Subject** — Dana Wu · 11 applications to check · November 30, 2026
+> **Subject** — Follow-up — Dana Wu · 12 applications · November 30, 2026
 >
-> Hi Dana,
+> Hi Dana Wu,
 >
-> Follow-up needed
+> Follow-up needed (3)
 >
-> Omar Patel, Office Assistant — Assessment Completed 11 days ago with no later status recorded. Check for prior contact and call if needed.
+> Assessment Completed · Configured wait 2 days
 >
-> Please verify
+> Check for prior contact. Call if needed.
 >
-> Kai Lopez, Office Assistant — Interview Scheduled has been the recorded status for 20 days. Check the interview date and record the outcome if it has passed.
+> - Omar Patel · Office Assistant · 11 days in status
+> - Ivan Santos · Office Assistant · 4 days in status
+> - Lena Smith · Customer Service Rep · 3 days in status
+>
+> Please verify (9)
+>
+> Interview Scheduled · Configured wait 7 days
+>
+> Check the interview date. Record the outcome if it has passed.
+>
+> - Kai Lopez · Office Assistant · 20 days in status
 
 ## Gap 7 · Definition of done
 
@@ -181,15 +209,15 @@ The same file, reporting date, thresholds, and template must produce the same re
 
 ### Expected sample outcomes for November 30, 2026
 
-These are pre-build expectations using the default thresholds. Reset preferences before comparing the finished tool against this baseline.
+Use the revised defaults for this comparison. Row 34 is the only addition to the original manager lists.
 
 | Outcome | Source rows |
 | --- | ---: |
-| Included in Dana Wu's email (2 follow-up, 9 verification) | 11 |
+| Included in Dana Wu's email (3 follow-up, 9 verification) | 12 |
 | Included in Mike Torres's email (3 follow-up, 1 verification) | 4 |
-| Below threshold | 9 |
+| Below threshold | 8 |
 | Closed | 4 |
-| Held for review (5 high, 9 medium, 4 low) | 18 |
+| Held for review (5 due, 9 with uncertain timing, 4 still waiting) | 18 |
 | Extra copy of an exact duplicate | 1 |
 | **Total** | **47** |
 
@@ -201,13 +229,13 @@ Compare automated results with independently calculated expectations. Use focuse
 
 | Area | Passing result |
 | --- | --- |
-| Business rules | Check default boundaries at days 3, 4, 7, and 8. Change one threshold and verify the new boundary, review priorities, drafts, and copy progress. Unchanged statuses retain their rules. Rejected stays excluded. |
+| Business rules | Check days 2, 3, 7 and 8. Test a wait above seven days before and after it expires. Verify weekly checks, issue labels, drafts and copy progress. Include each application once. Rejected stays excluded. |
 | Dates | Supported formats give the same age. Missing, impossible, and future dates yield no invented age. |
 | Cleaning | Handle whitespace, capitalization, missing fields, reordered and extra columns, missing headers, and empty or header-only input with clear feedback. |
 | Deduplication | Count equivalent rows once, preserve separate jobs, and hold conflicts. |
-| Exceptions | Apply the agreed priorities. Closed records with missing fields appear in the quality summary only. Urgent warnings leave valid drafts available. |
+| Exceptions | Verify both shortcuts, issue filters, multiple issues per row and review order. Closed records with missing fields appear in the quality summary only. Valid drafts remain available. |
 | Emails | Verify the exact applications, order, required fields, and actions in both sections. No cross-manager entries or empty emails. |
-| Template | A shared greeting change updates both previews without changing classifications or routing. |
+| Template | Insert a variable at the cursor, switch managers, verify the name, count and date, then compare the preview with the applied draft. Check the example without a CSV, cancellation, a saved prefix and the one-application case. |
 | Data integrity | Reconcile every source row once, even when it has multiple warnings. |
 | Performance | Test 10,000 or more rows. Verify responsiveness and complete copied lists through the last entry. Record elapsed time against the target. |
 | Browser workflow | Import, review, configure, and copy. Check read-only selectable previews, exact copied text, manual fallback, and copy progress after failed writes, body changes, date changes, and replacement imports. |

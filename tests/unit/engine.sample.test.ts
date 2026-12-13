@@ -27,7 +27,7 @@ describe('supplied sample export on 2026-11-30 with default waits', () => {
     expect(sorted(nums(report.rows))).toEqual(Array.from({ length: 47 }, (_, i) => i + 2))
     const count = (o: RecordRow['outcome']) => rowsWhere(report, (r) => r.outcome === o).length
     expect([count('included'), count('held'), count('below'), count('closed'), count('duplicate'), count('empty')])
-      .toEqual([15, 18, 9, 4, 1, 0])
+      .toEqual([16, 18, 8, 4, 1, 0])
     expect(report.blanks).toBe(0)
   })
 
@@ -65,7 +65,7 @@ describe('supplied sample export on 2026-11-30 with default waits', () => {
     expect(at(13)).toMatchObject({ age: 19, action: 'Check for a booking. If none, resend the invite or call.' })
     expect(at(9)).toMatchObject({ age: 18, action: 'Check whether the invite went out. Send only if pending.' })
     expect(at(33)).toMatchObject({ age: 19, action: 'Check for a reply and whether follow-up is due.' })
-    expect(at(34)).toMatchObject({ outcome: 'below', age: 3, reason: 'Assessment Completed recorded 3 days ago. Within the 3-day waiting period.' })
+    expect(at(34)).toMatchObject({ outcome: 'included', section: 'Follow-up needed', age: 3, wait: 2 })
     expect(at(10)).toMatchObject({ priority: 'high', manager: '', warnings: ['Hiring Manager is blank.'] })
   })
 
@@ -91,6 +91,7 @@ describe('supplied sample export on 2026-11-30 with default waits', () => {
     expect(draftOrder(at7, 'Dana Wu', 'Follow-up needed')).toEqual([15])
     expect(rowsWhere(at7, (r) => r.outcome === 'included' && r.manager === 'Mike Torres')).toHaveLength(4)
     const at9 = run({ ...DEFAULT_THRESHOLDS, 'Assessment Completed': 9 })
-    expect(at9.rows.filter((r) => r.row === 10 || r.row === 18).map((r) => r.priority)).toEqual(['low', 'low'])
+    expect(at9.rows.filter((r) => r.row === 10 || r.row === 18).map((r) => [r.priority, r.flag]))
+      .toEqual([['high', 'weekly'], ['high', 'weekly']])
   })
 })

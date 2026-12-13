@@ -1,16 +1,14 @@
 import type { Report, RecordRow } from '../model'
 import { formatDate, plural } from './format'
+import { dueWithoutManager } from './reviewIssues'
 
 export function tally(rows: RecordRow[]) {
-  const t = { records: 0, included: 0, held: 0, below: 0, closed: 0, duplicate: 0, empty: 0, warned: 0, urgentUnassigned: 0, urgentAssigned: 0 }
+  const t = { records: 0, included: 0, held: 0, below: 0, closed: 0, duplicate: 0, empty: 0, warned: 0, dueUnassigned: 0 }
   for (const r of rows) {
     t[r.outcome]++
     if (r.outcome !== 'empty') t.records++
     if (r.warnings.length) t.warned++
-    if (r.outcome === 'held' && r.priority === 'high') {
-      if (r.manager.trim()) t.urgentAssigned++
-      else t.urgentUnassigned++
-    }
+    if (dueWithoutManager(r)) t.dueUnassigned++
   }
   return t
 }

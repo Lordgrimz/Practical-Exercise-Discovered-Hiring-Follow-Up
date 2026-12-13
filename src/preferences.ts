@@ -1,8 +1,9 @@
 import { ACTIVE, type Preferences, type Template, type Thresholds } from './model'
 import { DEFAULT_THRESHOLDS } from './rules'
+import { escapeVariables, greetingSuffix, missingSubjectVariables, subjectSuffix } from './template'
 
 const KEY = 'discovered-follow-up:preferences:v1'
-const VERSION = 1
+const VERSION = 2
 const TEMPLATE_FIELDS = ['subject', 'greeting', 'introduction', 'signoff'] as const
 const SINGLE_LINE = new Set<string>(['subject', 'greeting'])
 const LABELS: Record<keyof Template, string> = {
@@ -15,8 +16,8 @@ const INVALID_SAVED = 'Saved preferences could not be read, so the built-in defa
 export const DEFAULTS: Preferences = Object.freeze({
   thresholds: Object.freeze({ ...DEFAULT_THRESHOLDS }),
   template: Object.freeze({
-    subject: 'Follow-up',
-    greeting: 'Hi',
+    subject: 'Follow-up' + subjectSuffix,
+    greeting: 'Hi' + greetingSuffix,
     introduction: '',
     signoff: 'Thanks.',
   }),
@@ -39,6 +40,13 @@ const sameKeys = (obj: Record<string, unknown>, keys: readonly string[]) => {
 
 /** Returns an error message, or '' when value is exactly a valid Preferences. */
 export function validatePreferences(value: unknown): string {
+  const error = validateFields(value)
+  if (error) return error
+  const missing = missingSubjectVariables((value as Preferences).template.subject)
+  return missing.length ? `Add ${missing.join(', ')} to the subject.` : ''
+}
+
+function validateFields(value: unknown): string {
   if (!isRecord(value) || !sameKeys(value, ['thresholds', 'template'])) {
     return 'Preferences must contain exactly the waiting periods and the template.'
   }
@@ -96,12 +104,20 @@ export function loadPreferences(): { preferences: Preferences; warning: string }
   if (raw === null) return { preferences: pick(DEFAULTS), warning: '' }
   try {
     const saved: unknown = JSON.parse(raw)
-    if (isRecord(saved) && saved.version === VERSION) {
-      const { version: _, ...rest } = saved
-      if (!validatePreferences(rest)) {
+    if (isRecord(saved)) {
+      const { version, ...rest } = saved
+      if (version === VERSION && !validatePreferences(rest)) {
+        return { preferences: pick(rest as unknown as Preferences), warning: '' }
+      }
+      if (version === 1 && !validateFields(rest)) {
         const preferences = pick(rest as unknown as Preferences)
-        if (TEMPLATE_FIELDS.every(field => preferences.template[field] === previousTemplate[field])) {
+        const template = preferences.template
+        if (TEMPLATE_FIELDS.every(field => template[field] === previousTemplate[field])) {
           preferences.template = { ...DEFAULTS.template }
+        } else {
+          for (const field of TEMPLATE_FIELDS) template[field] = escapeVariables(template[field])
+          template.subject += subjectSuffix
+          template.greeting += greetingSuffix
         }
         return { preferences, warning: '' }
       }

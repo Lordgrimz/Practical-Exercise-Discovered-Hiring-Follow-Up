@@ -1,5 +1,6 @@
-import type { RecordRow, Thresholds } from '../model'
-import { ruleFor } from '../rules'
+import type { RecordRow } from '../model'
+import { WEEKLY_WAIT, ruleFor } from '../rules'
+import { compareReviewOrder } from './reviewIssues'
 
 export const PAGE_SIZE = 50
 
@@ -45,12 +46,13 @@ function compareDays(sort: Exclude<Sort, ''>) {
 }
 
 /** Context may cross manager, status and search filters. Only direct matches count. */
-export function candidatePages(rows: RecordRow[], matches: (row: RecordRow) => boolean, sort: Sort = '') {
+export function candidatePages(rows: RecordRow[], matches: (row: RecordRow) => boolean, sort: Sort = '', held = false) {
   const hits = new Set(rows.filter(matches))
   const conflicts = new Set<string>()
   for (const row of hits) if (row.conflict) conflicts.add(row.conflict)
   const visible = rows.filter(row => hits.has(row) || (row.conflict && conflicts.has(row.conflict)))
   if (sort) visible.sort(compareDays(sort))
+  else if (held) visible.sort(compareReviewOrder)
   return { pages: paginate(visible), hits, related: visible.length - hits.size }
 }
 
@@ -58,15 +60,15 @@ export function candidatePages(rows: RecordRow[], matches: (row: RecordRow) => b
 export const QUICK_FILTERS = {
   calls: {
     label: 'Check call history', context: 'Assessment Completed',
-    matches: (row: RecordRow) => ruleFor(row.status)?.status === 'Assessment Completed',
+    matches: (row: RecordRow) => row.flag === 'wait' && ruleFor(row.status)?.status === 'Assessment Completed',
   },
   bookings: {
     label: 'Check interview booking', context: 'Interview Requested',
-    matches: (row: RecordRow) => ruleFor(row.status)?.status === 'Interview Requested',
+    matches: (row: RecordRow) => row.flag === 'wait' && ruleFor(row.status)?.status === 'Interview Requested',
   },
   over7: {
-    label: 'Review long waits', context: 'Any status, more than 7 days',
-    matches: (row: RecordRow) => row.age !== null && row.age > 7,
+    label: 'Review long waits', context: `Any status, more than ${WEEKLY_WAIT} days`,
+    matches: (row: RecordRow) => row.age !== null && row.age > WEEKLY_WAIT,
   },
 } as const
 export type Quick = keyof typeof QUICK_FILTERS
@@ -82,9 +84,7 @@ export function quickCounts(rows: RecordRow[]): Record<Quick, number> {
 }
 
 /** Days beyond the configured wait, for applications in an email. */
-export function overdue(row: RecordRow, thresholds: Thresholds): { past: number; wait: number } | null {
-  const rule = ruleFor(row.status)
-  if (row.outcome !== 'included' || !rule || row.age === null) return null
-  const wait = thresholds[rule.status]
-  return { past: row.age - wait, wait }
+export function overdue(row: RecordRow): { past: number; wait: number } | null {
+  if (row.outcome !== 'included' || row.flag !== 'wait' || row.age === null || row.wait === undefined) return null
+  return { past: row.age - row.wait, wait: row.wait }
 }

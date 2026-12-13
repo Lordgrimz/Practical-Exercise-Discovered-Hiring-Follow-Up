@@ -27,16 +27,40 @@ afterEach(() => vi.unstubAllGlobals())
 function custom(): Preferences {
   return {
     thresholds: { ...DEFAULT_THRESHOLDS, 'Assessment Completed': 0, 'Offer Sent': 12 },
-    template: { subject: 'Weekly check', greeting: 'Hello', introduction: 'Line one\nLine two', signoff: '' },
+    template: {
+      subject: 'Weekly check — {Manager} · {Applications} · {Date}',
+      greeting: 'Hello {Manager},', introduction: 'Line one\nLine two', signoff: '',
+    },
   }
 }
 
 describe('DEFAULTS', () => {
   it('uses the rules thresholds and a working template', () => {
     expect(DEFAULTS.thresholds).toEqual(DEFAULT_THRESHOLDS)
-    expect(DEFAULTS.template).toEqual({ subject: 'Follow-up', greeting: 'Hi', introduction: '', signoff: 'Thanks.' })
+    expect(DEFAULTS.thresholds).toEqual({
+      'Assessment Completed': 2, 'Interview Requested': 2, 'New candidate': 2,
+      'Send Assessment': 7, 'Interview Scheduled': 7, 'Offer Sent': 7,
+    })
+    expect(DEFAULTS.template).toEqual({
+      subject: 'Follow-up — {Manager} · {Applications} · {Date}',
+      greeting: 'Hi {Manager},', introduction: '', signoff: 'Thanks.',
+    })
     expect(validatePreferences(DEFAULTS)).toBe('')
   })
+})
+
+it('preserves saved waits from before the defaults changed', () => {
+  const previous = {
+    ...custom(),
+    thresholds: {
+      'Assessment Completed': 3, 'Interview Requested': 3, 'New candidate': 7,
+      'Send Assessment': 7, 'Interview Scheduled': 7, 'Offer Sent': 12,
+    },
+  }
+  store.setItem(KEY, JSON.stringify({ version: 1, thresholds: previous.thresholds, template: {
+    ...previous.template, subject: 'Weekly check', greeting: 'Hello',
+  } }))
+  expect(loadPreferences().preferences).toEqual(previous)
 })
 
 describe('validatePreferences', () => {
@@ -81,6 +105,12 @@ describe('validatePreferences', () => {
     expect(validatePreferences(extra)).not.toBe('')
   })
 
+  it.each(['{Manager}', '{Applications}', '{Date}'])('requires an active %s in the subject', variable => {
+    const p = custom()
+    p.template.subject = p.template.subject.replace(variable, '{' + variable)
+    expect(validatePreferences(p)).toBe(`Add ${variable} to the subject.`)
+  })
+
   it.each([null, undefined, 'x', 7, [], { thresholds: DEFAULT_THRESHOLDS }, { ...custom(), extra: 1 }])(
     'rejects malformed value %#', value => {
       expect(validatePreferences(value)).not.toBe('')
@@ -100,7 +130,24 @@ describe('storage', () => {
     expect(loadPreferences().preferences).toEqual({ thresholds, template: DEFAULTS.template })
     const edited = { ...previous, greeting: 'Hello' }
     store.data.set(KEY, JSON.stringify({ version: 1, thresholds, template: edited }))
-    expect(loadPreferences().preferences).toEqual({ thresholds, template: edited })
+    expect(loadPreferences().preferences).toEqual({ thresholds, template: {
+      ...edited, subject: 'Applications to check — {Manager} · {Applications} · {Date}', greeting: 'Hello {Manager},',
+    } })
+  })
+
+  it('keeps old variables and braces literal while migrating the automatic subject and greeting', () => {
+    const { thresholds } = custom()
+    store.setItem(KEY, JSON.stringify({ version: 1, thresholds, template: {
+      subject: '{Date} update', greeting: 'To {Manager} and {{team}}', introduction: '{Applications}', signoff: '',
+    } }))
+    const { preferences, warning } = loadPreferences()
+    expect(warning).toBe('')
+    expect(preferences.template).toEqual({
+      subject: '{{Date} update — {Manager} · {Applications} · {Date}', greeting: 'To {{Manager} and {{{{team}} {Manager},',
+      introduction: '{{Applications}', signoff: '',
+    })
+    expect(savePreferences(preferences)).toBe('')
+    expect(loadPreferences().preferences).toEqual(preferences)
   })
 
   it('returns defaults without warning when nothing is saved', () => {
@@ -112,6 +159,7 @@ describe('storage', () => {
     expect(savePreferences(clean)).toBe('')
     expect([...store.data.keys()]).toEqual([KEY])
     const saved = JSON.parse(store.data.get(KEY)!)
+    expect(saved.version).toBe(2)
     expect(Object.keys(saved).sort()).toEqual(['template', 'thresholds', 'version'])
     expect(Object.keys(saved.thresholds).sort()).toEqual([...ACTIVE].sort())
     expect(Object.keys(saved.template).sort()).toEqual(['greeting', 'introduction', 'signoff', 'subject'])
@@ -132,7 +180,7 @@ describe('storage', () => {
   })
 
   it.each([
-    'not json', '{}', 'null', JSON.stringify({ version: 2, ...custom() }),
+    'not json', '{}', 'null', JSON.stringify({ version: 3, ...custom() }),
     JSON.stringify({ version: 1, ...custom(), extra: true }),
     JSON.stringify({ version: 1, thresholds: { ...DEFAULT_THRESHOLDS, 'Offer Sent': -2 }, template: DEFAULTS.template }),
   ])('falls back to defaults with a warning for corrupt saved data %#', raw => {

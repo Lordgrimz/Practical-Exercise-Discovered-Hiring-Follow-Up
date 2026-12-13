@@ -1,6 +1,28 @@
 # Verification
 
-## Candidates action list
+## December 14 · Excluded records by issue
+
+[Inbox](review-inbox.png) · [All exclusions](review-excluded.png) · [Due without a manager](review-due.png) · [Narrow layout](review-narrow.png) · [Build and tests](review-tests.txt)
+
+With November 30 as the reporting date, **Review 18 excluded** opened the 18 held rows. Rows 10, 18, 21, 22 and 32 came first. **5 due without a manager** opened exactly those five. With December 14 as the reporting date and the same file, the second button opened nine rows. Row 45 lacks a date, so it stayed out of the due list on both dates.
+
+The **Issue** filter found ten records with no hiring manager, five with missing status dates and four conflicting records. Eli Kim's row 45 matched each of its two issues and appeared once in the full list. With all waits set to 21 days on November 30, the five due rows showed **Weekly review**. A due record that already had a manager did not increase the unassigned count.
+
+Keyboard checks verified focus on each destination heading. The due list fit at widths of 320, 390, 768, 881, 1000 and 1366 pixels. Type checking, 102 unit tests in each time zone, 24 offline browser tests and three large-file tests passed. Both 10,000-row checks reached usable results in under one second on this machine.
+
+## December 14 · Revised waiting periods
+
+[Research and decision](../follow-up-research.md) · [Expected source rows](../tests/fixtures/sample-expected.json) · [Sample inbox](timing-sample.png) · [Narrow inbox](timing-narrow.png) · [Settings](timing-settings.png)
+
+[Build and test results](timing-tests.txt) cover type checking, 99 unit tests in each of two time zones, the single-file build, 23 offline browser tests and three large-file tests. The 10,000-row checks reached usable results in 298 ms with two managers and 327 ms with 100 managers. The download test compared the preview with the first three CSV rows and checked an eight-day-old offer with a twelve-day wait.
+
+The offline November 30 report includes 16 applications. Dana Wu has three follow-ups and nine verifications. Mike Torres has three follow-ups and one verification. Lena Smith, row 34, is the only addition to the earlier report. Eight records are waiting, 18 are held, four are closed and one is a duplicate. Together these account for all 47 source records.
+
+Call checks cover rows 7, 15, 34 and 42. Two applications need booking checks and 14 have spent more than a week in status. These lists overlap. The five high-priority held records remain unassigned.
+
+In a separate offline check, setting all six waits to 21 days left all 14 long waits visible under **Please verify**, with no call or booking prompts. The five high-priority holds stayed visible. The older runs below used the original defaults.
+
+## Previous Candidates action list
 
 [Standalone build and test output](action-list-tests.txt) covers type checking, 97 tests in each time zone, 22 offline browser workflows and 3 large-file tests. The 10,000-row test reached usable results in 276 ms on this run.
 
@@ -38,7 +60,7 @@ The final clean install passed type checking, 85 unit tests in each time zone, 1
 
 ### Sample check
 
-With default waiting periods and a reporting date of November 30, 2026, both the classifier and the offline page matched the [expected spreadsheet rows](../tests/fixtures/sample-expected.json) from the [pre-build plan](../plan.md).
+With the original waiting periods and a reporting date of November 30, 2026, both the classifier and the offline page matched the expected spreadsheet rows from the [pre-build plan](../plan.md).
 
 | Outcome | Expected | Observed |
 | --- | ---: | ---: |

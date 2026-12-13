@@ -1,6 +1,7 @@
 import { formatLabel, parseIso } from './dates'
-import { days, normalizeText } from './rules'
+import { days, normalizeText, WEEKLY_REASON } from './rules'
 import type { ManagerDraft, RecordRow, Template } from './model'
+import { fillVariables, type Variable } from './template'
 
 const SECTIONS = ['Follow-up needed', 'Please verify'] as const
 export const needsSpreadsheet = (count: number) => count > 25
@@ -19,12 +20,13 @@ const byRow = (a: RecordRow, b: RecordRow) => a.row - b.row
 
 const byAge = (a: RecordRow, b: RecordRow) => (b.age ?? 0) - (a.age ?? 0) || a.row - b.row
 
-interface Group { status: string; action: string; rows: RecordRow[] }
+interface ActionGroup { description: string; rows: RecordRow[] }
+interface Group { status: string; wait?: number; actions: Map<string, ActionGroup> }
 interface Section { title: string; count: number; groups: Group[] }
 
 /**
- * Splits rows into sections, then groups each section by status and action.
- * Rows stay oldest first inside a group, and groups are ordered by their oldest row.
+ * Groups each section by status with separate instructions when the flag differs.
+ * Each group and list starts with its oldest application.
  */
 function sections(included: RecordRow[]): Section[] {
   const result: Section[] = []
@@ -33,10 +35,13 @@ function sections(included: RecordRow[]): Section[] {
     if (!rows.length) continue
     const groups = new Map<string, Group>()
     for (const row of rows) {
-      const key = normalizeText(row.status) + '\n' + row.action.trim()
+      const key = normalizeText(row.status)
       let group = groups.get(key)
-      if (!group) groups.set(key, group = { status: row.status.trim(), action: row.action.trim(), rows: [] })
-      group.rows.push(row)
+      if (!group) groups.set(key, group = { status: row.status.trim(), wait: row.wait, actions: new Map() })
+      const description = row.flag === 'weekly' ? WEEKLY_REASON + ' ' + row.action : row.action.trim()
+      let action = group.actions.get(description)
+      if (!action) group.actions.set(description, action = { description, rows: [] })
+      action.rows.push(row)
     }
     result.push({ title, count: rows.length, groups: [...groups.values()] })
   }
@@ -51,26 +56,38 @@ function lead(n: number, rich = false) {
   return `Please review ${target}. The export shows no newer status.`
 }
 
-const summaryLabel = (group: Group) => group.status + ' (' + countLabel(group.rows.length) + ')'
+const waitLabel = (group: Group) => group.wait === undefined ? '' : ' · Configured wait ' + days(group.wait)
+
+function summaryLabel(group: Group) {
+  const count = [...group.actions.values()].reduce((sum, action) => sum + action.rows.length, 0)
+  return group.status + ' (' + countLabel(count) + ')' + waitLabel(group)
+}
+
+function summaryActions(group: Group) {
+  return [...group.actions.values()].map(action => group.actions.size === 1
+    ? action.description : plural(action.rows.length, 'application') + ' · ' + action.description).join(' ')
+}
 
 const elapsed = (row: RecordRow) => days(row.age ?? 0) + ' in status'
 
 const clean = (value: string) => value.replace(/\r\n?/g, '\n')
 
-function text(manager: string, parts: Section[], total: number, template: Template): string {
-  const blocks = [template.greeting + ' ' + manager + ',']
+function text(parts: Section[], total: number, template: Template): string {
+  const blocks = [template.greeting]
   if (template.introduction.trim()) blocks.push(template.introduction)
   blocks.push(lead(total))
   for (const section of parts) {
     blocks.push(`${section.title} (${countLabel(section.count)})`)
     if (needsSpreadsheet(total)) {
-      blocks.push(section.groups.map(g => `- ${summaryLabel(g)} · ${g.action}`).join('\n'))
+      blocks.push(section.groups.map(g => `- ${summaryLabel(g)} · ${summaryActions(g)}`).join('\n'))
       continue
     }
     for (const group of section.groups) {
-      const lines = [group.status]
-      if (group.action) lines.push(group.action)
-      for (const row of group.rows) lines.push(`- ${row.name} · ${row.job} · ${elapsed(row)}`)
+      const lines = [group.status + waitLabel(group)]
+      for (const action of group.actions.values()) {
+        if (action.description) lines.push(action.description)
+        for (const row of action.rows) lines.push(`- ${row.name} · ${row.job} · ${elapsed(row)}`)
+      }
       blocks.push(lines.join('\n'))
     }
   }
@@ -100,8 +117,8 @@ function paragraphs(value: string): string {
     .join('')
 }
 
-function html(manager: string, parts: Section[], total: number, template: Template): string {
-  const out = [`<div style="${STYLE.wrap}">`, paragraphs(template.greeting + ' ' + manager + ',')]
+function html(parts: Section[], total: number, template: Template): string {
+  const out = [`<div style="${STYLE.wrap}">`, paragraphs(template.greeting)]
   if (template.introduction.trim()) out.push(paragraphs(template.introduction))
   out.push(`<p style="${STYLE.p}">${lead(total, true)}</p>`)
   for (const section of parts) {
@@ -109,19 +126,21 @@ function html(manager: string, parts: Section[], total: number, template: Templa
     if (needsSpreadsheet(total)) {
       out.push(`<ul style="${STYLE.ul}">`)
       for (const group of section.groups) {
-        out.push(`<li style="${STYLE.li}"><strong>${escapeHtml(summaryLabel(group))}</strong> · ${escapeHtml(group.action)}</li>`)
+        out.push(`<li style="${STYLE.li}"><strong>${escapeHtml(summaryLabel(group))}</strong> · ${escapeHtml(summaryActions(group))}</li>`)
       }
       out.push('</ul>')
       continue
     }
     for (const group of section.groups) {
-      out.push(`<h3 style="${STYLE.h3}">${escapeHtml(group.status)}</h3>`)
-      if (group.action) out.push(`<p style="${STYLE.action}">${escapeHtml(group.action)}</p>`)
-      out.push(`<ul style="${STYLE.ul}">`)
-      for (const row of group.rows) {
-        out.push(`<li style="${STYLE.li}"><strong>${escapeHtml(row.name)}</strong> · ${escapeHtml(row.job)} · ${elapsed(row)}</li>`)
+      out.push(`<h3 style="${STYLE.h3}">${escapeHtml(group.status + waitLabel(group))}</h3>`)
+      for (const action of group.actions.values()) {
+        if (action.description) out.push(`<p style="${STYLE.action}">${escapeHtml(action.description)}</p>`)
+        out.push(`<ul style="${STYLE.ul}">`)
+        for (const row of action.rows) {
+          out.push(`<li style="${STYLE.li}"><strong>${escapeHtml(row.name)}</strong> · ${escapeHtml(row.job)} · ${elapsed(row)}</li>`)
+        }
+        out.push('</ul>')
       }
-      out.push('</ul>')
     }
   }
   if (template.signoff.trim()) out.push(paragraphs(template.signoff))
@@ -129,15 +148,10 @@ function html(manager: string, parts: Section[], total: number, template: Templa
   return out.join('')
 }
 
-/**
- * One draft per known manager, sorted by name. Managers with no included rows
- * get an empty subject and body (the no-draft confirmation) plus their held rows.
- * The plain body joins values literally; the HTML body escapes every value.
- */
-export function makeDrafts(rows: RecordRow[], date: string, template: Template): ManagerDraft[] {
-  const parsed = parseIso(date)
-  const dateLabel = parsed ? formatLabel(parsed) : date
-  const groups = new Map<string, { manager: string; included: RecordRow[]; held: RecordRow[] }>()
+type DraftRows = Pick<ManagerDraft, 'manager' | 'included' | 'held'>
+
+export function groupDraftRows(rows: RecordRow[]): DraftRows[] {
+  const groups = new Map<string, DraftRows>()
 
   for (const row of [...rows].sort(byRow)) {
     const key = reliableManager(row)
@@ -153,17 +167,37 @@ export function makeDrafts(rows: RecordRow[], date: string, template: Template):
 
   return [...groups.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([, { manager, included, held }]) => {
-      if (!included.length) return { manager, included, held, subject: '', body: '', html: '' }
-      const parts = sections(included)
-      return {
-        manager,
-        // The email's order: section, then group, then age.
-        included: parts.flatMap(s => s.groups.flatMap(g => g.rows)),
-        held,
-        subject: template.subject + ' — ' + manager + ' · ' + plural(included.length, 'application') + ' · ' + dateLabel,
-        body: text(manager, parts, included.length, template),
-        html: html(manager, parts, included.length, template),
-      }
-    })
+    .map(([, group]) => group)
+}
+
+/** Render the same draft for the inbox, clipboard, and Settings preview. */
+export function renderDraft(group: DraftRows, date: string, template: Template): ManagerDraft {
+  const { manager, included } = group
+  if (!included.length) return { ...group, subject: '', body: '', html: '' }
+  const parsed = parseIso(date)
+  const total = included.length
+  const parts = sections(included)
+  const variables: Record<Variable, string> = {
+    '{Manager}': manager,
+    '{Applications}': plural(total, 'application'),
+    '{Date}': parsed ? formatLabel(parsed) : date,
+  }
+  const wording = {
+    subject: fillVariables(template.subject, variables),
+    greeting: fillVariables(template.greeting, variables),
+    introduction: fillVariables(template.introduction, variables),
+    signoff: fillVariables(template.signoff, variables),
+  }
+  return {
+    ...group,
+    // The email's order: section, then group, then age.
+    included: parts.flatMap(s => s.groups.flatMap(g => [...g.actions.values()].flatMap(a => a.rows))),
+    subject: wording.subject,
+    body: text(parts, total, wording),
+    html: html(parts, total, wording),
+  }
+}
+
+export function makeDrafts(rows: RecordRow[], date: string, template: Template): ManagerDraft[] {
+  return groupDraftRows(rows).map(group => renderDraft(group, date, template))
 }

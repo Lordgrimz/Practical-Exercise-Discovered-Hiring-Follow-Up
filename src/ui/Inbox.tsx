@@ -4,6 +4,8 @@ import type { ManagerDraft } from '../model'
 import { needsSpreadsheet } from '../drafts'
 import { Attachment } from './Attachment'
 import { formatDate, plural } from './format'
+import { candidatePages } from './paging'
+import { reviewIssueSummary, reviewIssues, reviewNextStep } from './reviewIssues'
 
 import './Inbox.css'
 
@@ -63,11 +65,15 @@ function ExcludedApplications({ draft, onShowHeld }: Pick<DraftProps, 'draft' | 
       {expanded && <>
         <div className="exclusion-preview" role="region" aria-label="Excluded candidate preview" tabIndex={0}>
           <ul role="list">
-            {draft.held.slice(0, previewLimit).map(row => <li key={row.row}>
-              <strong>{row.name || `Unnamed candidate (row ${row.row})`}</strong>
-              <span className="exclusion-status">{row.status || 'Missing status'}</span>
-              <p>{row.reason}</p>
-            </li>)}
+            {candidatePages(draft.held, () => true, '', true).pages.flat().slice(0, previewLimit).map(row => {
+              const issues = reviewIssues(row)
+              return <li key={row.row}>
+                <strong>{row.name || `Unnamed candidate (row ${row.row})`}</strong>
+                {row.status && <span className="exclusion-status">{row.status}</span>}
+                <p>{reviewIssueSummary(row, issues)}</p>
+                <p>{reviewNextStep(issues)}</p>
+              </li>
+            })}
           </ul>
         </div>
         {remaining > 0 && <p className="exclusion-more">{remaining.toLocaleString()} more in Candidates</p>}
@@ -89,7 +95,7 @@ function DraftPanel({ onShowHeld, ...props }: DraftProps) {
       <DraftContent {...props} onView={() => setViewing(true)}>
         {props.draft.held.length > 0 && <ExcludedApplications draft={props.draft} onShowHeld={onShowHeld} />}
       </DraftContent>
-      <dialog ref={dialog} className="email-view" aria-labelledby="email-title" onClose={() => setViewing(false)}>
+      <dialog ref={dialog} closedby="any" className="email-view" aria-labelledby="email-title" onClose={() => setViewing(false)}>
         {viewing && <DraftContent {...props} onClose={() => dialog.current?.close()} />}
       </dialog>
     </>

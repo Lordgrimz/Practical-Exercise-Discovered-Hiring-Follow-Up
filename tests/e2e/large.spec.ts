@@ -12,7 +12,7 @@ async function spreadsheet(page: Page, filename: string, scope: Page | Locator =
   const csv = await readFile(await file.path(), 'utf8')
   const parsed = Papa.parse<string[]>(csv)
   expect(parsed.errors).toEqual([])
-  expect(parsed.data.shift()).toEqual(['Candidate','Job','Status','Days in status','Next action'])
+  expect(parsed.data.shift()).toEqual(['Candidate','Job','Status','Days in status','Configured wait (days)','Reason flagged','Next action'])
   return parsed.data
 }
 
@@ -20,6 +20,9 @@ test('the 26th qualifying application switches to a summary and a safe manager C
   await useTestClipboard(page)
   await openApp()
   await page.getByTestId('date').fill(date)
+  await page.getByTestId('settings').click()
+  await page.locator('[data-testid="threshold"][data-status="Offer Sent"]').fill('12')
+  await page.getByTestId('apply').click()
   const rows = Array.from({length:25}, (_,i) => `Applicant ${i},a${i}@example.com,Sales,Dana Wu,New candidate,2026-11-11`)
   rows.push('Held,,Sales,Dana Wu,New candidate,2026-11-01', 'Other,x@example.com,Sales,Mike,New candidate,2026-11-01',
     '"=1+1",test@example.com,"Café, Lead",Dana Wu,Offer Sent,2026-11-23')
@@ -30,7 +33,13 @@ test('the 26th qualifying application switches to a summary and a safe manager C
   await page.getByTestId('date').fill('2026-12-01')
   await expect(body).toContainText('26 applications in the attached spreadsheet')
   await expect(body).toContainText('New candidate (25)')
-  await expect(body).toContainText('Offer Sent (1)')
+  await expect(body).toContainText('Offer Sent (1) · Configured wait 12 days')
+  const { plain, html } = await copyEmail(page)
+  for (const draft of [plain, html]) {
+    expect(draft).toContain('Weekly review. More than 7 days in status and still within the configured wait.')
+    expect(draft).toContain('Check progress and respect any agreed timing before following up.')
+    expect(draft).not.toContain('Check for a reply')
+  }
   await page.setViewportSize({width:390,height:844})
   await page.getByRole('button',{name:'View',exact:true}).click()
   const modal = page.getByRole('dialog')
@@ -38,7 +47,14 @@ test('the 26th qualifying application switches to a summary and a safe manager C
   await expect(modal.locator('tbody tr')).toHaveCount(3)
   const data = await spreadsheet(page,'Dana-Wu-2026-12-01.csv',modal)
   expect(data).toHaveLength(26)
-  expect(data.at(-1)).toEqual(["'=1+1",'Café, Lead','Offer Sent','8','Check for a reply and whether follow-up is due.'])
+  expect(data.at(-1)).toEqual([
+    "'=1+1", 'Café, Lead', 'Offer Sent', '8', '12',
+    'Weekly review. More than 7 days in status and still within the configured wait.',
+    'Check progress and respect any agreed timing before following up.',
+  ])
+  const preview = await modal.locator('tbody tr').evaluateAll(rows => rows.map(row =>
+    Array.from(row.querySelectorAll('td'), cell => cell.textContent)))
+  expect(preview).toEqual(data.slice(0, 3))
   expect(data.flat().join(' ')).not.toMatch(/@example|Held|Other/)
   await page.keyboard.press('Escape')
   await page.getByTestId('date').fill(date)
@@ -73,13 +89,18 @@ test('10,000 applications stay accessible to the last row and the last downloade
     const data = await spreadsheet(page,(index ? 'Blair' : 'Avery') + '-' + date + '.csv')
     const ids = data.map(([name])=>Number(name.replace('Applicant ','')))
     expect(ids).toEqual(Array.from({length: 4900}, (_, i) => i * 2 + index))
-    expect(data.every(r => r[3] === '29' && r[4] === 'Review the application and record the next step.')).toBe(true)
+    expect(data.every(r => r[3] === '29' && r[4] === '2' && r[5] === 'Configured wait exceeded.'
+      && r[6] === 'Review the application and record the next step.')).toBe(true)
   }
   await page.getByTestId('review-toggle').click()
   const reviewPages = page.getByRole('navigation', {name: /Candidate pages/})
   await expect(reviewPages).toContainText('200 rows')
   await reviewPages.getByLabel('Last page').click()
   await expect(page.getByTestId('candidate-row').last()).toHaveAttribute('data-row', '10001')
+  await openFilters(page)
+  const issues = page.getByTestId('filter-issue')
+  await expect(issues.locator('option[value=""]')).toHaveText('All issues (200)')
+  await expect(issues.locator('option[value="manager"]')).toHaveText('No hiring manager (200)')
   await page.getByTestId('clear-filters').click()
   const pages = page.getByRole('navigation', {name: /Candidate pages/})
   await expect(pages).toContainText(/10,?000 rows/)
@@ -123,11 +144,12 @@ test('10,000 rows across 100 managers support direct navigation and copy trackin
   await page.getByRole('button',{name:'Remaining'}).click()
   await expect(byId('manager')).toHaveCount(99)
   await byId('urgent').click()
-  await expect(byId('filter-priority')).toHaveValue('high')
+  await expect(page.getByRole('heading', { name: 'Due without a manager', exact: true })).toBeVisible()
+  await expect(byId('scope-due')).toBeVisible()
   await expect(page.getByLabel('Candidate pages')).toContainText('198 rows')
   await openFilters(page)
   await byId('filter-outcome').selectOption('included')
-  await expect(byId('filter-priority')).toHaveValue('')
+  await expect(byId('scope-due')).toHaveCount(0)
   await byId('candidate-search').fill('#101')
   await expect(byId('candidate-row')).toHaveCount(1)
   await byId('candidate-row').getByText('Manager 099').click()

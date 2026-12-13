@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { makeDrafts } from '../../src/drafts'
 import { DEFAULTS } from '../../src/preferences'
-import { STATUS_RULES } from '../../src/rules'
+import { STATUS_RULES, WEEKLY_ACTION, WEEKLY_REASON } from '../../src/rules'
+import { greetingSuffix, subjectSuffix } from '../../src/template'
 import type { RecordRow, Template } from '../../src/model'
 
 const template: Template = {
-  subject: 'Applications to check',
-  greeting: 'Hi',
+  subject: 'Applications to check' + subjectSuffix,
+  greeting: 'Hi' + greetingSuffix,
   introduction: 'Please check these applications.',
   signoff: 'Thank you.',
 }
@@ -110,10 +111,20 @@ describe('makeDrafts', () => {
     expect(d.html.match(/Check for a reply\./g)).toHaveLength(1)
   })
 
-  it('splits a status into separate groups when its action differs', () => {
-    const rows = [row({ age: 9, action: 'Call.' }), row({ age: 8, action: 'Email.' })]
-    const [d] = makeDrafts(rows, '2026-11-30', template)
-    expect(d.html.match(/<h3 [^>]*>Offer Sent<\/h3>/g)).toHaveLength(2)
+  it('states one configured wait for a status with both kinds of verification', () => {
+    const rows = [
+      row({ age: 10, wait: 9, name: 'Past wait', flag: 'wait' }),
+      row({ age: 9, wait: 9, name: 'Weekly only', flag: 'weekly', action: WEEKLY_ACTION }),
+    ]
+    const [draft] = makeDrafts(rows, '2026-11-30', template)
+    for (const body of [draft.body, draft.html]) {
+      expect(body.match(/Configured wait 9 days/g)).toHaveLength(1)
+      expect(body).toContain(WEEKLY_REASON + ' ' + WEEKLY_ACTION)
+      expect(body.indexOf('Weekly only')).toBeGreaterThan(body.indexOf(WEEKLY_ACTION))
+      expect(body).toContain('10 days in status')
+      expect(body).toContain('9 days in status')
+    }
+    expect(draft.html.match(/<h3 /g)).toHaveLength(1)
   })
 
   it('renders the body: greeting, introduction, sections, entries and sign-off', () => {
@@ -201,14 +212,14 @@ describe('makeDrafts', () => {
   })
 
   it('keeps each status, elapsed time and assigned action in the default draft', () => {
-    const rows = STATUS_RULES.map(({ status, section, action }, i) =>
-      row({ status, section, action, age: 10 + i }))
+    const rows = STATUS_RULES.map(({ status, section, action, wait }, i) =>
+      row({ status, section, action, wait, age: 10 + i }))
     const [draft] = makeDrafts(rows, '2026-11-30', DEFAULTS.template)
     expect(draft.subject).toBe('Follow-up — Dana Wu · 6 applications · November 30, 2026')
     expect(draft.body).toContain('Follow-up needed (3)')
     expect(draft.body).toContain('Please verify (3)')
     for (const r of rows) {
-      expect(draft.body).toContain(`${r.status}\n${r.action}\n- ${r.name} · ${r.job} · ${r.age} days in status\n`)
+      expect(draft.body).toContain(`${r.status} · Configured wait ${r.wait} days\n${r.action}\n- ${r.name} · ${r.job} · ${r.age} days in status\n`)
       expect(draft.html).toContain(`<strong>${r.name}</strong> · ${r.job} · ${r.age} days in status`)
     }
   })
@@ -268,11 +279,25 @@ describe('makeDrafts', () => {
 
   it('treats CSV and template values literally, including $& and HTML', () => {
     const rows = [row({ manager: 'A $& <b>Lee</b>', name: '<script>x</script>', job: "$1 $' $`", age: 1 })]
-    const t = { ...template, subject: '$& <i>', greeting: '$1' }
+    const t = { ...template, subject: '$& <i>' + subjectSuffix, greeting: '$1' + greetingSuffix }
     const [d] = makeDrafts(rows, '2026-11-30', t)
     expect(d.subject).toBe('$& <i> — A $& <b>Lee</b> · 1 application · November 30, 2026')
     expect(d.body.startsWith('$1 A $& <b>Lee</b>,\n')).toBe(true)
     expect(d.body).toContain("- <script>x</script> · $1 $' $`")
+  })
+
+  it('fills variables in any order in every field without substituting inserted values again', () => {
+    const [draft] = makeDrafts([row({ manager: 'A & {Date}' })], '2026-11-30', {
+      subject: '{Date} / {Applications} / {Manager}',
+      greeting: 'To {Manager}',
+      introduction: '{Applications} on {Date}\n{{Manager} and {Unknown}',
+      signoff: 'For {Manager} · {Applications}',
+    })
+    expect(draft.subject).toBe('November 30, 2026 / 1 application / A & {Date}')
+    expect(draft.body).toMatch(/^To A & \{Date\}\n\n1 application on November 30, 2026\n\{Manager\} and \{Unknown\}/)
+    expect(draft.body).toMatch(/For A & \{Date\} · 1 application$/)
+    expect(draft.html).toContain('To A &amp; {Date}')
+    expect(draft.html).toContain('November 30, 2026<br>{Manager} and {Unknown}')
   })
 
   it('escapes every CSV and template value in the HTML body', () => {
@@ -280,7 +305,7 @@ describe('makeDrafts', () => {
       manager: 'A & <b>Lee</b>', name: '<img src=x onerror=alert(1)>', job: '"Q" & \'A\'',
       status: '<i>Offer</i>', action: '</p><script>alert(2)</script>', age: 1,
     })]
-    const t = { ...template, greeting: '<a href="javascript:x">Hi</a>', introduction: '<style>*{}</style>', signoff: '&amp;' }
+    const t = { ...template, greeting: '<a href="javascript:x">Hi</a>' + greetingSuffix, introduction: '<style>*{}</style>', signoff: '&amp;' }
     const [d] = makeDrafts(rows, '2026-11-30', t)
     expect(openingTags(d.html)).toEqual(['div', 'p', 'p', 'p', 'h2', 'h3', 'p', 'ul', 'li', 'strong', 'p'])
     expect(d.html).toContain('&lt;a href=&quot;javascript:x&quot;&gt;Hi&lt;/a&gt; A &amp; &lt;b&gt;Lee&lt;/b&gt;,')

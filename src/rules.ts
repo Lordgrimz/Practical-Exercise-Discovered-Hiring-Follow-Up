@@ -8,9 +8,9 @@ export interface StatusRule {
 }
 
 export const STATUS_RULES: readonly StatusRule[] = [
-  { status: 'Assessment Completed', wait: 3, section: 'Follow-up needed', action: 'Check for prior contact. Call if needed.' },
-  { status: 'Interview Requested', wait: 3, section: 'Follow-up needed', action: 'Check for a booking. If none, resend the invite or call.' },
-  { status: 'New candidate', wait: 7, section: 'Follow-up needed', action: 'Review the application and record the next step.' },
+  { status: 'Assessment Completed', wait: 2, section: 'Follow-up needed', action: 'Check for prior contact. Call if needed.' },
+  { status: 'Interview Requested', wait: 2, section: 'Follow-up needed', action: 'Check for a booking. If none, resend the invite or call.' },
+  { status: 'New candidate', wait: 2, section: 'Follow-up needed', action: 'Review the application and record the next step.' },
   { status: 'Send Assessment', wait: 7, section: 'Please verify', action: 'Check whether the invite went out. Send only if pending.' },
   { status: 'Interview Scheduled', wait: 7, section: 'Please verify', action: 'Check the interview date. Record the outcome if it has passed.' },
   { status: 'Offer Sent', wait: 7, section: 'Please verify', action: 'Check for a reply and whether follow-up is due.' },
@@ -32,10 +32,9 @@ export function ruleFor(status: string): StatusRule | undefined {
   return BY_KEY.get(normalizeText(status))
 }
 
-/** Flag only when days in status exceed the configured wait. */
-export function isStuck(age: number, wait: number): boolean {
-  return age > wait
-}
+export const WEEKLY_WAIT = 7
+export const WEEKLY_REASON = `Weekly review. More than ${WEEKLY_WAIT} days in status and still within the configured wait.`
+export const WEEKLY_ACTION = 'Check progress and respect any agreed timing before following up.'
 
 export function days(n: number): string {
   return `${n} ${n === 1 ? 'day' : 'days'}`
@@ -47,6 +46,10 @@ export function stuckReason(status: string, age: number): string {
 
 export function withinReason(status: string, age: number, wait: number): string {
   return `${status} recorded ${days(age)} ago. Within the ${wait}-day waiting period.`
+}
+
+export function weeklyReason(status: string, age: number, wait: number): string {
+  return `${status} recorded ${days(age)} ago. Flagged for weekly review and still within the ${wait}-day waiting period.`
 }
 
 export const BELOW_ACTION = 'No follow-up due yet.'

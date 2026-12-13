@@ -22,8 +22,11 @@ export interface RecordRow {
   manager: string
   status: string
   date: string // original status date
+  futureDate?: boolean
   raw: string[]
   age: number | null
+  wait?: number
+  flag?: 'wait' | 'weekly'
   outcome: 'included' | 'held' | 'below' | 'closed' | 'duplicate' | 'empty'
   priority?: 'high' | 'medium' | 'low'
   reason: string

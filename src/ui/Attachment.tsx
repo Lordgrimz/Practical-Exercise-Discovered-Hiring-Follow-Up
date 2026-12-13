@@ -1,12 +1,18 @@
 import Papa from 'papaparse'
 import { Download } from 'lucide-react'
 import type { ManagerDraft, RecordRow } from '../model'
+import { WEEKLY_REASON } from '../rules'
 
-const columns = ['Candidate', 'Job', 'Status', 'Days in status', 'Next action']
-const cells = (row: RecordRow) => [row.name, row.job, row.status, row.age, row.action]
+const columns = ['Candidate', 'Job', 'Status', 'Days in status', 'Configured wait (days)', 'Reason flagged', 'Next action']
+// Escape formula-like cells before rendering the preview or serializing the download.
+const formula = /^\s*[=+@-]|^[\t\r\n]/
+const cells = (row: RecordRow) => [
+  row.name, row.job, row.status, row.age, row.wait,
+  row.flag === 'weekly' ? WEEKLY_REASON : 'Configured wait exceeded.', row.action,
+].map(cell => typeof cell === 'string' && formula.test(cell) ? "'" + cell : cell)
 
 function download(filename: string, rows: RecordRow[]) {
-  const csv = Papa.unparse([columns, ...rows.map(cells)], { escapeFormulae: /^\s*[=+@-]|^[\t\r\n]/ })
+  const csv = Papa.unparse([columns, ...rows.map(cells)])
   const link = document.createElement('a')
   link.download = filename
   link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))

@@ -24,19 +24,21 @@ The office manager chooses a reporting date, reviews a weekly export and picks r
 
 ## Capabilities and Constraints
 
-One page handles import, timing rules, visible exceptions, manager-specific read-only drafts and source row explanations. Save only six waiting periods and the unfilled shared wording when local storage is available. Keep run data in memory. Never transmit the export.
+One page handles import, timing rules, visible exceptions, manager-specific read-only drafts and source row explanations. The shared email editor previews the manager, application count and reporting date in context. Save only six waiting periods and the unfilled shared wording when local storage is available. Keep run data in memory. Never transmit the export.
+
+[Future work](next-steps.md#future-work-under-consideration) tracks local history and automated manager emails. The current workflow ends with manual review and copying.
 
 ## Evidence on Hand
 
-The [brief](instructions.txt), [approved decisions](decisions.md), [glossary](GLOSSARY.md) and [sample CSV](sample.csv) define the task. The November 30 example has 47 source records, 15 applications in two messages and 18 held records, including five over threshold without a manager.
+The [brief](instructions.txt), [decisions](decisions.md), [glossary](GLOSSARY.md) and [sample CSV](sample.csv) define the task. With the [revised waiting periods](follow-up-research.md), the November 30 example has 47 source records, 16 applications in two messages and 18 held records, including five due for review without a manager.
 
 ## Product Principles
 
 - Distinguish work a manager can act on from records the office manager must clarify.
 - Explain every outcome and show the source of uncertainty.
-- Keep urgent issues visible while allowing unaffected messages to be copied.
+- Show what to fix and which unassigned applications need review now. Keep unaffected messages available to copy.
 - Treat copying and sending as distinct events.
 
 ## Accessibility & Inclusion
 
-Support keyboard use, text labels for priorities, announced errors, selectable message text and narrow browser windows.
+Support keyboard use, plain-language issue labels, announced errors, selectable message text and narrow browser windows.

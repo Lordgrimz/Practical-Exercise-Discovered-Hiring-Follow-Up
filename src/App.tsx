@@ -20,10 +20,10 @@ type View = 'managers' | 'candidates'
 interface Destination {
   outcome: 'all' | 'held'
   manager: string
-  priority: '' | 'high'
+  due: boolean
   revision: number
 }
-const initialDestination: Destination = {outcome: 'all', manager: '', priority: '', revision: 0}
+const initialDestination: Destination = {outcome: 'all', manager: '', due: false, revision: 0}
 
 /** Fallback when the clipboard is blocked: select the text so Ctrl+C copies it, with formatting for a preview. */
 function selectField(field: HTMLElement | null) {
@@ -102,26 +102,26 @@ export default function App() {
     ?? drafts[0]
   const activeName = active?.manager ?? ''
 
-  function switchView(next: View, focus = false) {
+  function switchView(next: View, focusId?: string) {
     setView(next)
     setCopyIssue(null)
     if (next === 'candidates') setVisited(true)
-    if (focus) requestAnimationFrame(() => {
-      const target = document.getElementById(next + '-tab')
+    if (focusId) requestAnimationFrame(() => {
+      const target = document.getElementById(focusId)
       target?.focus({ preventScroll: true })
       target?.scrollIntoView({ block: 'nearest' })
     })
   }
 
-  function showHeld(manager = '', priority: '' | 'high' = '') {
-    setDestination(prev => ({outcome: 'held', manager, priority, revision: prev.revision + 1}))
-    switchView('candidates', true)
+  function showHeld(manager = '', due = false) {
+    setDestination(prev => ({outcome: 'held', manager, due, revision: prev.revision + 1}))
+    switchView('candidates', 'candidate-review-title')
   }
 
   function showManager(manager: string) {
     setSelected(manager)
     setJump(j => j + 1)
-    switchView('managers', true)
+    switchView('managers', 'managers-tab')
   }
 
   function clearRun() {
@@ -252,7 +252,6 @@ export default function App() {
     </>
   )
 
-  const urgent = t ? t.urgentAssigned + t.urgentUnassigned : 0
 
   return (
     <div className="app">
@@ -305,10 +304,10 @@ export default function App() {
                 <h2>{ready === 0 ? 'No emails due' : plural(ready, 'email') + ' ready'}</h2>
                 <p className="muted">{plural(t.included, 'application')} · {plural(t.records, 'source record')}</p>
               </div>
-              {t.held > 0 && <div className={urgent ? 'review-links urgent' : 'review-links'}>
-                <button data-testid="review-toggle" onClick={() => showHeld()}>{t.held.toLocaleString()} excluded <ChevronRight size={15} aria-hidden/></button>
-                {urgent > 0 && <button data-testid="urgent" onClick={() => showHeld('', 'high')}>
-                  {urgent.toLocaleString()} overdue{t.urgentAssigned === 0 ? ' without a manager' : ''} <ChevronRight size={15} aria-hidden/>
+              {t.held > 0 && <div className="review-links">
+                <button type="button" data-testid="review-toggle" onClick={() => showHeld()}>Review {t.held.toLocaleString()} excluded <ChevronRight size={15} aria-hidden/></button>
+                {t.dueUnassigned > 0 && <button type="button" className="urgent" data-testid="urgent" onClick={() => showHeld('', true)}>
+                  {t.dueUnassigned.toLocaleString()} due without a manager <ChevronRight size={15} aria-hidden/>
                 </button>}
               </div>}
             </div>
@@ -316,14 +315,15 @@ export default function App() {
               copied={copied} copyIssue={copyIssue} onCopy={copy} onShowHeld={showHeld} date={date} narrow={narrow}/>
           </section>
           {visited && <section hidden={view !== 'candidates'} aria-labelledby="candidates-tab">
-            <Candidates key={destination.revision} rows={report.rows} thresholds={preferences.thresholds} initial={destination} onManager={showManager}/>
+            <Candidates key={destination.revision} rows={report.rows} initial={destination} onManager={showManager}/>
           </section>}
           {t.empty > 0 && <p className="muted">{plural(t.empty, 'empty record')} contained no values.</p>}
           {report.blanks > 0 && <p className="muted">{plural(report.blanks, 'blank line')} skipped.</p>}
           <RecordBreakdown report={report} t={t}/>
         </>}
       </main>
-      {settingsOpen && <Settings preferences={preferences} onApply={applySettings} onCancel={closeSettings}/>}
+      {settingsOpen && <Settings preferences={preferences} parsed={loaded?.parsed} date={date} manager={activeName}
+        onApply={applySettings} onCancel={closeSettings}/>}
     </div>
   )
 }

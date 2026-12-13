@@ -1,0 +1,97 @@
+v24.22.2
+
+> discovered-weekly-follow-up@1.0.0 typecheck
+> tsc --noEmit
+
+
+> discovered-weekly-follow-up@1.0.0 test
+> node scripts/test-zones.mjs
+
+
+ RUN  v4.1.12 <project>
+
+
+ Test Files  9 passed (9)
+      Tests  99 passed (99)
+   Start at  12:28:44
+   Duration  894ms (transform 1.02s, setup 0ms, import 2.16s, tests 397ms, environment 2ms)
+
+
+ RUN  v4.1.12 <project>
+
+
+ Test Files  9 passed (9)
+      Tests  99 passed (99)
+   Start at  06:28:45
+   Duration  970ms (transform 995ms, setup 0ms, import 1.95s, tests 375ms, environment 2ms)
+
+
+> discovered-weekly-follow-up@1.0.0 build
+> vite build && node scripts/package.mjs
+
+vite v7.3.8 building client environment for production...
+transforming...
+node_modules/lucide-react/dist/esm/context.mjs (2:0): Module level directives cause errors when bundled, "use client" in "node_modules/lucide-react/dist/esm/context.mjs" was ignored.
+node_modules/lucide-react/dist/esm/Icon.mjs (2:0): Module level directives cause errors when bundled, "use client" in "node_modules/lucide-react/dist/esm/Icon.mjs" was ignored.
+✓ 2247 modules transformed.
+rendering chunks...
+[plugin vite:singlefile]
+
+[plugin vite:singlefile] Inlining: index-DED9836I.js
+[plugin vite:singlefile] Inlining: style-Dks9Cron.css
+computing gzip size...
+dist/index.html  330.41 kB │ gzip: 103.53 kB
+✓ built in 4.47s
+Verified single-file build and byte parity: Discovered-Follow-Up.html
+
+> discovered-weekly-follow-up@1.0.0 test:e2e
+> playwright test tests/e2e/workflow.spec.ts tests/e2e/candidates.spec.ts
+
+
+Running 23 tests using 1 worker
+
+(node:33168) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 tests\e2e\candidates.spec.ts:9:1 › actions count applications in emails, filter the table, stay scoped and toggle back (2.4s)
+  ok  2 tests\e2e\candidates.spec.ts:92:1 › one sort control at a time: the header on desktop, the toolbar on a narrow screen (811ms)
+  ok  3 tests\e2e\candidates.spec.ts:135:1 › a weekly-only application appears in long waits with a verification step (767ms)
+  ok  4 tests\e2e\workflow.spec.ts:5:1 › the standalone file opens offline and accepts a local CSV (448ms)
+  ok  5 tests\e2e\workflow.spec.ts:20:1 › View shows the selected email and shares copy progress with the inbox (802ms)
+  ok  6 tests\e2e\workflow.spec.ts:48:1 › both messages can be copied immediately and include only the correct applications (961ms)
+  ok  7 tests\e2e\workflow.spec.ts:88:5 › America/New_York › local default and explicitly selected dates survive time zone shifts (574ms)
+  ok  8 tests\e2e\workflow.spec.ts:88:5 › Pacific/Auckland › local default and explicitly selected dates survive time zone shifts (507ms)
+  ok  9 tests\e2e\workflow.spec.ts:100:1 › all 47 spreadsheet rows have the expected outcome, including omitted records (563ms)
+  ok 10 tests\e2e\workflow.spec.ts:135:1 › waiting periods and reusable wording update drafts and are the only saved data (1.4s)
+  ok 11 tests\e2e\workflow.spec.ts:196:1 › missing storage and denied clipboard leave the preview usable (631ms)
+  ok 12 tests\e2e\workflow.spec.ts:219:1 › an invalid replacement never leaves previous drafts accessible (556ms)
+  ok 13 tests\e2e\workflow.spec.ts:238:1 › only unchanged copies survive settings, and reverting cannot resurrect old progress (1.1s)
+  ok 14 tests\e2e\workflow.spec.ts:272:1 › failed writes warn and retain settings in the running page (690ms)
+  ok 15 tests\e2e\workflow.spec.ts:288:1 › late clipboard completion cannot mark a replacement report copied (547ms)
+  ok 16 tests\e2e\workflow.spec.ts:303:1 › interleaved conflicts stay together across a page boundary (512ms)
+Offline open through sample results (automated): 304 ms
+Sample selection through four verified pastes (automated): 656 ms
+  ok 17 tests\e2e\workflow.spec.ts:317:1 › native clipboard pastes both messages into a separate local text field (1.0s)
+  ok 18 tests\e2e\workflow.spec.ts:359:1 › a clean week with nothing due has no copy buttons, and malformed rows display the original fields (663ms)
+  ok 19 tests\e2e\workflow.spec.ts:376:1 › each wait changes only its status, and each wording field changes only its own text (2.6s)
+  ok 20 tests\e2e\workflow.spec.ts:419:1 › slow file reads cannot replace a newer import, and reader failure clears the result (570ms)
+  ok 21 tests\e2e\workflow.spec.ts:447:1 › manager exclusions show a bounded preview and open the selected manager in Candidates (727ms)
+  ok 22 tests\e2e\workflow.spec.ts:499:1 › manager review shows conflicting owners together without inflating the owner count (531ms)
+  ok 23 tests\e2e\workflow.spec.ts:521:1 › overdue and unassigned filters explain the sample on a narrow screen (612ms)
+
+  23 passed (22.4s)
+
+> discovered-weekly-follow-up@1.0.0 test:large
+> playwright test tests/e2e/large.spec.ts
+
+
+Running 3 tests using 1 worker
+
+(node:28876) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 1 tests\e2e\large.spec.ts:19:1 › the 26th qualifying application switches to a summary and a safe manager CSV (2.0s)
+10,000 rows to usable results: 298 ms. win32 10.0.26300, AMD Ryzen 7 5800H with Radeon Graphics         , Chromium 160.0.8195.19
+  ok 2 tests\e2e\large.spec.ts:65:1 › 10,000 applications stay accessible to the last row and the last downloaded entry (1.6s)
+100 managers, 10,000 rows to usable results: 327 ms
+  ok 3 tests\e2e\large.spec.ts:108:1 › 10,000 rows across 100 managers support direct navigation and copy tracking (1.6s)
+
+  3 passed (6.4s)

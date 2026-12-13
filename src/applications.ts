@@ -2,7 +2,8 @@ import type { RecordRow, Report, Thresholds } from './model'
 import { dayNumber, formatLabel, isValidDate, parseIso, readDate, toIso, type CalendarDate } from './dates'
 import { FIELD_LABELS, FIELDS, plural, type Field, type ParsedCsv } from './import'
 import {
-  BELOW_ACTION, CLOSED_REASON, REJECTED, isStuck, normalizeText, ruleFor, stuckReason, withinReason,
+  BELOW_ACTION, CLOSED_REASON, REJECTED, WEEKLY_ACTION, WEEKLY_WAIT,
+  normalizeText, ruleFor, stuckReason, weeklyReason, withinReason,
 } from './rules'
 
 type DateResult =
@@ -119,7 +120,10 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
       warnings: [...rec.warnings],
     })
     if (dateResult.ok) norm.date = toIso(dateResult.date)
-    else if (dateResult.future) norm.date = toIso(dateResult.future)
+    else if (dateResult.future) {
+      norm.date = toIso(dateResult.future)
+      row.futureDate = true
+    }
     if (dateResult.ok) row.age = today - dayNumber(dateResult.date)
     const key = norm.email && norm.job ? JSON.stringify([norm.email, norm.job]) : null
     const signature = JSON.stringify([norm.name, norm.manager, norm.status, norm.date])
@@ -183,6 +187,14 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     const { issues, missing, wrong, blocking } = fieldIssues(item)
     const rule = ruleFor(item.norm.status)
     const row = item.row
+    if (rule && row.age !== null) {
+      const wait = thresholds[rule.status]
+      row.wait = wait
+      row.flag = row.age > wait ? 'wait' : row.age > WEEKLY_WAIT ? 'weekly' : undefined
+      row.reason = row.flag === 'wait' ? stuckReason(row.status, row.age)
+        : row.flag === 'weekly' ? weeklyReason(row.status, row.age, wait)
+          : withinReason(row.status, row.age, wait)
+    }
     if (issues.length) {
       row.outcome = 'held'
       row.warnings.push(...issues)
@@ -195,20 +207,18 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
         row.priority = 'medium'
         row.reason = issues.join(' ')
       } else {
-        const wait = thresholds[rule.status]
-        const stuck = isStuck(row.age, wait)
-        row.priority = stuck ? 'high' : 'low'
-        const lead = stuck ? stuckReason(row.status, row.age) : withinReason(row.status, row.age, wait)
-        row.reason = `${lead} ${issues.join(' ')}`
+        row.priority = row.flag ? 'high' : 'low'
+        row.reason = `${row.reason} ${issues.join(' ')}`
       }
       return
     }
     if (!rule || row.age === null) throw new Error('Unreachable: open record without status rule or age')
-    const wait = thresholds[rule.status]
-    if (isStuck(row.age, wait)) {
-      Object.assign(row, { outcome: 'included', section: rule.section, reason: stuckReason(row.status, row.age), action: rule.action })
+    if (row.flag === 'wait') {
+      Object.assign(row, { outcome: 'included', section: rule.section, action: rule.action })
+    } else if (row.flag === 'weekly') {
+      Object.assign(row, { outcome: 'included', section: 'Please verify', action: WEEKLY_ACTION })
     } else {
-      Object.assign(row, { outcome: 'below', reason: withinReason(row.status, row.age, wait), action: BELOW_ACTION })
+      Object.assign(row, { outcome: 'below', action: BELOW_ACTION })
     }
   }
 

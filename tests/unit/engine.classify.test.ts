@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseCsv } from '../../src/import'
 import { classify } from '../../src/applications'
-import { DEFAULT_THRESHOLDS } from '../../src/rules'
+import { DEFAULT_THRESHOLDS, WEEKLY_ACTION } from '../../src/rules'
 import type { RecordRow, Report, Thresholds } from '../../src/model'
 
 const fixture = (name: string) => parseCsv(new Uint8Array(readFileSync(new URL(`../fixtures/${name}`, import.meta.url))))
@@ -29,7 +29,7 @@ describe('classify', () => {
     expect(byOutcome(report)).toEqual({ included: [2, 4, 5, 6, 7], below: [3, 8], closed: [9] })
     expect(at(report, 2)).toMatchObject({ section: 'Follow-up needed', age: 10 })
     expect(at(report, 5)).toMatchObject({ section: 'Please verify', age: 29 })
-    expect(at(report, 3)).toMatchObject({ reason: 'Interview Requested recorded 2 days ago. Within the 3-day waiting period.', action: 'No follow-up due yet.' })
+    expect(at(report, 3)).toMatchObject({ reason: 'Interview Requested recorded 2 days ago. Within the 2-day waiting period.', action: 'No follow-up due yet.' })
     expect(at(report, 9)).toMatchObject({ reason: 'Rejected. Closed applications need no follow-up.', warnings: [] })
   })
 
@@ -84,15 +84,33 @@ describe('classify', () => {
     expect(at(report, 16).conflict).toBeUndefined()
   })
 
-  it('flags only when days in status exceed each wait', () => {
+  it('uses strict calendar-day boundaries for all six defaults and a zero-day wait', () => {
     const report = run('boundaries.csv')
     const outcome = (name: string) => named(report, name).outcome
-    expect(['AC Zero', 'AC One', 'AC Three', 'IR Three', 'NC Seven', 'SA Seven', 'IS Seven', 'OS Seven'].map(outcome)).toEqual(Array(8).fill('below'))
-    expect(['AC Four', 'IR Four', 'NC Eight', 'SA Eight', 'IS Eight', 'OS Eight'].map(outcome)).toEqual(Array(6).fill('included'))
+    expect(['AC Zero', 'AC One', 'AC Two', 'IR Two', 'NC Two', 'SA Seven', 'IS Seven', 'OS Seven'].map(outcome)).toEqual(Array(8).fill('below'))
+    expect(['AC Three', 'IR Three', 'NC Three', 'SA Eight', 'IS Eight', 'OS Eight'].map(outcome)).toEqual(Array(6).fill('included'))
     const zero = run('boundaries.csv', '2026-11-30', { ...DEFAULT_THRESHOLDS, 'Assessment Completed': 0, 'Interview Requested': 0 })
     expect(named(zero, 'AC Zero')).toMatchObject({ outcome: 'below', age: 0 })
     expect(named(zero, 'AC One')).toMatchObject({ outcome: 'included', age: 1, reason: 'Assessment Completed recorded 1 day ago. No later status recorded in this CSV.' })
     expect(named(zero, 'Solo One')).toMatchObject({ outcome: 'included', manager: 'Pat $& Lee', reason: 'Interview Requested recorded 1 day ago. No later status recorded in this CSV.' })
+  })
+
+  it('reviews weekly-only applications once and uses normal actions once the configured wait passes', () => {
+    const report = run('boundaries.csv', '2026-11-30', { ...DEFAULT_THRESHOLDS, 'Assessment Completed': 8 })
+    expect(named(report, 'AC Seven')).toMatchObject({ outcome: 'below', age: 7, wait: 8 })
+    expect(report.rows.filter(row => row.name === 'AC Eight').map(row => row.outcome)).toEqual(['included', 'duplicate'])
+    expect(named(report, 'AC Eight')).toMatchObject({
+      outcome: 'included', section: 'Please verify', age: 8, wait: 8, flag: 'weekly', action: WEEKLY_ACTION,
+      reason: 'Assessment Completed recorded 8 days ago. Flagged for weekly review and still within the 8-day waiting period.',
+    })
+    expect(named(report, 'AC Nine')).toMatchObject({
+      outcome: 'included', section: 'Follow-up needed', age: 9, wait: 8, flag: 'wait', action: 'Check for prior contact. Call if needed.',
+    })
+    expect(named(report, 'Unassigned Eight')).toMatchObject({
+      outcome: 'held', priority: 'high', flag: 'weekly',
+      action: 'Add the missing Hiring Manager in Discovered, then import a fresh export.',
+    })
+    expect(named(report, 'Rejected Eight')).toMatchObject({ outcome: 'closed', age: 8, action: '' })
   })
 
   it('validates calendar dates, leap days and future dates', () => {

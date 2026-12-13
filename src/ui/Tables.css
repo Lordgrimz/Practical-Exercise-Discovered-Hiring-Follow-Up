@@ -73,6 +73,16 @@
 .sort-btn:hover { color: var(--accent); }
 [aria-sort] .sort-btn { color: var(--accent); }
 .candidate-actions { margin-bottom: 12px; }
+.candidate-review-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.candidate-review-context h2 { font-size: 20px; }
+.candidate-review-context p { margin-top: 4px; color: var(--text-2); }
 .candidate-actions-title { margin: 0 0 6px; color: var(--text-3); font-size: 12.5px; font-weight: 550; }
 .candidate-action-list {
   display: grid;
@@ -198,14 +208,14 @@
 .candidate-outcome[data-outcome=included] { background: var(--green-bg); color: #205f44; }
 .candidate-outcome[data-outcome=held] { background: var(--amber-bg); color: var(--amber); }
 .candidate-outcome[data-outcome=below] { background: var(--accent-soft); color: var(--accent); }
-.candidate-review {
-  display: flex;
-  flex-direction: column;
-  gap: 2px 8px;
+.candidate-outcome + .candidate-review {
   margin-top: 4px;
   font-size: 12px;
 }
-.candidate-scroll [data-priority=high] .candidate-review span { color: var(--amber); font-weight: 650; }
+.candidate-scroll .review-table thead th:nth-child(1) { width: 20%; }
+.candidate-scroll .review-table thead th:nth-child(3) { width: 142px; }
+.candidate-scroll .review-table thead th:nth-child(4) { width: 24%; }
+.review-table .candidate-review { color: var(--text); font-weight: 550; }
 .candidate-scroll .link-btn { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .candidate-scroll [aria-expanded=true] svg { transform: rotate(180deg); }
 .candidate-detail {
@@ -227,6 +237,7 @@
   .candidate-action { min-height: 44px; padding-block: 6px; }
   .candidate-action .action-text { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
   .candidate-filter-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .candidate-issue-filter { grid-column: 1 / -1; }
 }
 @media (max-width: 520px) {
   .candidate-toolbar input { flex-basis: 100%; }
@@ -251,7 +262,6 @@
   .candidate-scroll .candidate-next { grid-area: 4 / 1 / auto / 4; }
   .candidate-scroll .candidate-next::before { content: 'Next step · '; color: var(--text-3); font-weight: 450; }
   .candidate-scroll td:last-child { grid-area: 1 / 3; }
-  .candidate-review { flex-direction: row; flex-wrap: wrap; }
   /* The header is hidden here, so the toolbar carries the one sort control. */
   .candidate-sort { display: inline-flex; }
 }
