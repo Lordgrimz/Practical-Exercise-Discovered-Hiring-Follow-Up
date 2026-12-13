@@ -1,5 +1,4 @@
 import { formatLabel, parseIso } from '../dates'
-export { parseIso as isoParts, todayIso as localToday } from '../dates'
 
 const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 

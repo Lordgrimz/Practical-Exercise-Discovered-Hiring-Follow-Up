@@ -1,7 +1,7 @@
 Node v24.22.2 and npm 11.19.1
 npm ci
 
-added 58 packages, and audited 59 packages in 23s
+added 58 packages, and audited 59 packages in 19s
 
 14 packages are looking for funding
   run `npm fund` for details
@@ -27,18 +27,18 @@ npm test
 
 
  Test Files  7 passed (7)
-      Tests  78 passed (78)
-   Start at  08:04:44
-   Duration  651ms (transform 617ms, setup 0ms, import 1.30s, tests 147ms, environment 1ms)
+      Tests  79 passed (79)
+   Start at  08:09:51
+   Duration  594ms (transform 567ms, setup 0ms, import 1.24s, tests 132ms, environment 1ms)
 
 
  RUN  v4.1.12 C:/Users/Asus/.t3/scratch/2026-12-13-grab-the-latest-email-from-06ac29e5/discovered-weekly-follow-up
 
 
  Test Files  7 passed (7)
-      Tests  78 passed (78)
-   Start at  02:04:45
-   Duration  625ms (transform 630ms, setup 0ms, import 1.28s, tests 140ms, environment 1ms)
+      Tests  79 passed (79)
+   Start at  02:09:53
+   Duration  568ms (transform 586ms, setup 0ms, import 1.14s, tests 136ms, environment 1ms)
 
 npm run build
 
@@ -51,106 +51,13 @@ node_modules/lucide-react/dist/esm/context.mjs (2:0): Module level directives ca
 node_modules/lucide-react/dist/esm/Icon.mjs (2:0): Module level directives cause errors when bundled, "use client" in "node_modules/lucide-react/dist/esm/Icon.mjs" was ignored.
 ✓ 2243 modules transformed.
 rendering chunks...
-[plugin vite:singlefile] 
+[plugin vite:singlefile]
 
-[plugin vite:singlefile] Inlining: index-BA_kiXL7.js
-[plugin vite:singlefile] Inlining: style-CUKvoX1A.css
-computing gzip size...
-dist/index.html  308.68 kB │ gzip: 97.28 kB
-✓ built in 4.72s
-Verified single-file build and byte parity: Discovered-Follow-Up.html
-npm run test:e2e
-
-> discovered-weekly-follow-up@1.0.0 test:e2e
-> playwright test tests/e2e/workflow.spec.ts
-
-
-Running 14 tests using 1 worker
-
-  ok  1 tests\e2e\workflow.spec.ts:5:1 › the standalone file opens offline and accepts a local CSV (1.6s)
-  ok  2 tests\e2e\workflow.spec.ts:20:1 › both messages can be copied immediately and include only the correct applications (1.7s)
-  ok  3 tests\e2e\workflow.spec.ts:55:5 › America/New_York › local default and explicitly selected dates survive time zone shifts (492ms)
-  ok  4 tests\e2e\workflow.spec.ts:55:5 › Pacific/Auckland › local default and explicitly selected dates survive time zone shifts (459ms)
-  ok  5 tests\e2e\workflow.spec.ts:67:1 › all 47 spreadsheet rows have the expected outcome, including omitted records (484ms)
-  ok  6 tests\e2e\workflow.spec.ts:91:1 › waiting periods and reusable wording update drafts and are the only saved data (1.1s)
-  ok  7 tests\e2e\workflow.spec.ts:144:1 › missing storage and denied clipboard leave the preview usable (578ms)
-  ok  8 tests\e2e\workflow.spec.ts:165:1 › an invalid replacement never leaves previous drafts accessible (528ms)
-  ok  9 tests\e2e\workflow.spec.ts:184:1 › only unchanged copies survive settings, and reverting cannot resurrect old progress (846ms)
-  ok 10 tests\e2e\workflow.spec.ts:212:1 › failed writes warn and retain settings in the running page (609ms)
-  ok 11 tests\e2e\workflow.spec.ts:228:1 › late clipboard completion cannot mark a replacement report copied (484ms)
-  ok 12 tests\e2e\workflow.spec.ts:243:1 › interleaved conflicts stay together across a page boundary (530ms)
-Offline open through sample results (automated): 279 ms
-Sample selection through four verified pastes (automated): 606 ms
-  ok 13 tests\e2e\workflow.spec.ts:257:1 › native clipboard pastes both messages into a separate local text field (995ms)
-  ok 14 tests\e2e\workflow.spec.ts:290:1 › a clean week with nothing due has no copy buttons, and malformed rows display the original fields (524ms)
-
-  14 passed (12.6s)
-npm run test:large
-
-> discovered-weekly-follow-up@1.0.0 test:large
-> playwright test tests/e2e/large.spec.ts
-
-
-Running 1 test using 1 worker
-
-10,000 rows to usable results: 561 ms. win32 10.0.26300, AMD Ryzen 7 5800H with Radeon Graphics         , Chromium 160.0.8195.19
-  ok 1 tests\e2e\large.spec.ts:4:1 › 10,000 applications stay accessible to the last row and the last copied entry (2.1s)
-
-  1 passed (3.6s)
-Rechecking the packaged build
-npm run typecheck
-
-> discovered-weekly-follow-up@1.0.0 typecheck
-> tsc --noEmit
-
-src/ui/Inbox.tsx(134,16): error TS1005: '}' expected.
-Rechecking the packaged build
-npm run typecheck
-
-> discovered-weekly-follow-up@1.0.0 typecheck
-> tsc --noEmit
-
-npm test
-
-> discovered-weekly-follow-up@1.0.0 test
-> node scripts/test-zones.mjs
-
-
- RUN  v4.1.12 C:/Users/Asus/.t3/scratch/2026-12-13-grab-the-latest-email-from-06ac29e5/discovered-weekly-follow-up
-
-
- Test Files  7 passed (7)
-      Tests  78 passed (78)
-   Start at  08:06:08
-   Duration  687ms (transform 771ms, setup 0ms, import 1.31s, tests 147ms, environment 1ms)
-
-
- RUN  v4.1.12 C:/Users/Asus/.t3/scratch/2026-12-13-grab-the-latest-email-from-06ac29e5/discovered-weekly-follow-up
-
-
- Test Files  7 passed (7)
-      Tests  78 passed (78)
-   Start at  02:06:10
-   Duration  571ms (transform 579ms, setup 0ms, import 1.10s, tests 126ms, environment 1ms)
-
-npm run build
-
-> discovered-weekly-follow-up@1.0.0 build
-> vite build && node scripts/package.mjs
-
-vite v7.3.8 building client environment for production...
-transforming...
-node_modules/lucide-react/dist/esm/context.mjs (2:0): Module level directives cause errors when bundled, "use client" in "node_modules/lucide-react/dist/esm/context.mjs" was ignored.
-node_modules/lucide-react/dist/esm/Icon.mjs (2:0): Module level directives cause errors when bundled, "use client" in "node_modules/lucide-react/dist/esm/Icon.mjs" was ignored.
-✓ 2243 modules transformed.
-rendering chunks...
-[plugin vite:singlefile] 
-
-[plugin vite:singlefile] Inlining: index-B4yxnumD.js
+[plugin vite:singlefile] Inlining: index-CAMFhE_w.js
 [plugin vite:singlefile] Inlining: style-DWRxerM7.css
 computing gzip size...
-dist/index.html  309.22 kB │ gzip: 97.41 kB
-✓ built in 4.46s
+dist/index.html  309.98 kB │ gzip: 97.67 kB
+✓ built in 4.62s
 Verified single-file build and byte parity: Discovered-Follow-Up.html
 npm run test:e2e
 
@@ -158,26 +65,29 @@ npm run test:e2e
 > playwright test tests/e2e/workflow.spec.ts
 
 
-Running 14 tests using 1 worker
+Running 17 tests using 1 worker
 
   ok  1 tests\e2e\workflow.spec.ts:5:1 › the standalone file opens offline and accepts a local CSV (1.6s)
-  ok  2 tests\e2e\workflow.spec.ts:20:1 › both messages can be copied immediately and include only the correct applications (784ms)
-  ok  3 tests\e2e\workflow.spec.ts:55:5 › America/New_York › local default and explicitly selected dates survive time zone shifts (457ms)
-  ok  4 tests\e2e\workflow.spec.ts:55:5 › Pacific/Auckland › local default and explicitly selected dates survive time zone shifts (495ms)
-  ok  5 tests\e2e\workflow.spec.ts:67:1 › all 47 spreadsheet rows have the expected outcome, including omitted records (496ms)
-  ok  6 tests\e2e\workflow.spec.ts:91:1 › waiting periods and reusable wording update drafts and are the only saved data (1.3s)
-  ok  7 tests\e2e\workflow.spec.ts:144:1 › missing storage and denied clipboard leave the preview usable (648ms)
-  ok  8 tests\e2e\workflow.spec.ts:165:1 › an invalid replacement never leaves previous drafts accessible (560ms)
-  ok  9 tests\e2e\workflow.spec.ts:184:1 › only unchanged copies survive settings, and reverting cannot resurrect old progress (856ms)
-  ok 10 tests\e2e\workflow.spec.ts:212:1 › failed writes warn and retain settings in the running page (597ms)
-  ok 11 tests\e2e\workflow.spec.ts:228:1 › late clipboard completion cannot mark a replacement report copied (481ms)
-  ok 12 tests\e2e\workflow.spec.ts:243:1 › interleaved conflicts stay together across a page boundary (527ms)
-Offline open through sample results (automated): 280 ms
-Sample selection through four verified pastes (automated): 607 ms
-  ok 13 tests\e2e\workflow.spec.ts:257:1 › native clipboard pastes both messages into a separate local text field (988ms)
-  ok 14 tests\e2e\workflow.spec.ts:290:1 › a clean week with nothing due has no copy buttons, and malformed rows display the original fields (488ms)
+  ok  2 tests\e2e\workflow.spec.ts:20:1 › both messages can be copied immediately and include only the correct applications (807ms)
+  ok  3 tests\e2e\workflow.spec.ts:55:5 › America/New_York › local default and explicitly selected dates survive time zone shifts (460ms)
+  ok  4 tests\e2e\workflow.spec.ts:55:5 › Pacific/Auckland › local default and explicitly selected dates survive time zone shifts (477ms)
+  ok  5 tests\e2e\workflow.spec.ts:67:1 › all 47 spreadsheet rows have the expected outcome, including omitted records (513ms)
+  ok  6 tests\e2e\workflow.spec.ts:91:1 › waiting periods and reusable wording update drafts and are the only saved data (1.1s)
+  ok  7 tests\e2e\workflow.spec.ts:144:1 › missing storage and denied clipboard leave the preview usable (595ms)
+  ok  8 tests\e2e\workflow.spec.ts:165:1 › an invalid replacement never leaves previous drafts accessible (540ms)
+  ok  9 tests\e2e\workflow.spec.ts:184:1 › only unchanged copies survive settings, and reverting cannot resurrect old progress (812ms)
+  ok 10 tests\e2e\workflow.spec.ts:212:1 › failed writes warn and retain settings in the running page (644ms)
+  ok 11 tests\e2e\workflow.spec.ts:228:1 › late clipboard completion cannot mark a replacement report copied (519ms)
+  ok 12 tests\e2e\workflow.spec.ts:243:1 › interleaved conflicts stay together across a page boundary (538ms)
+Offline open through sample results (automated): 292 ms
+Sample selection through four verified pastes (automated): 617 ms
+  ok 13 tests\e2e\workflow.spec.ts:257:1 › native clipboard pastes both messages into a separate local text field (1.0s)
+  ok 14 tests\e2e\workflow.spec.ts:290:1 › a clean week with nothing due has no copy buttons, and malformed rows display the original fields (506ms)
+  ok 15 tests\e2e\workflow.spec.ts:305:1 › each wait changes only its status, and each wording field changes only its own text (1.5s)
+  ok 16 tests\e2e\workflow.spec.ts:342:1 › slow file reads cannot replace a newer import, and reader failure clears the result (549ms)
+  ok 17 tests\e2e\workflow.spec.ts:369:1 › manager review shows conflicting owners together without inflating the owner count (506ms)
 
-  14 passed (11.9s)
+  17 passed (15.1s)
 npm run test:large
 
 > discovered-weekly-follow-up@1.0.0 test:large
@@ -186,7 +96,7 @@ npm run test:large
 
 Running 1 test using 1 worker
 
-10,000 rows to usable results: 452 ms. win32 10.0.26300, AMD Ryzen 7 5800H with Radeon Graphics         , Chromium 160.0.8195.19
+10,000 rows to usable results: 490 ms. win32 10.0.26300, AMD Ryzen 7 5800H with Radeon Graphics         , Chromium 160.0.8195.19
   ok 1 tests\e2e\large.spec.ts:4:1 › 10,000 applications stay accessible to the last row and the last copied entry (2.1s)
 
   1 passed (3.5s)

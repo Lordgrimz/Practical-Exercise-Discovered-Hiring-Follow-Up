@@ -43,10 +43,10 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     if (raw.kind === 'date' || raw.kind === 'impossible') bump(formats, raw.format)
     if (raw.kind !== 'slash') return
     bump(formats, 'M/D/YYYY')
-    const mf = isValidDate({ y: raw.y, m: raw.a, d: raw.b })
-    const df = isValidDate({ y: raw.y, m: raw.b, d: raw.a })
-    if (mf && !df && !monthFirstEvidence) monthFirstEvidence = collapse(data[i].values.date)
-    if (!mf && df) dayFirstOnly = true
+    const validMonthFirst = isValidDate({ y: raw.y, m: raw.a, d: raw.b })
+    const validDayFirst = isValidDate({ y: raw.y, m: raw.b, d: raw.a })
+    if (validMonthFirst && !validDayFirst && !monthFirstEvidence) monthFirstEvidence = collapse(data[i].values.date)
+    if (!validMonthFirst && validDayFirst) dayFirstOnly = true
   })
 
   const notices = [...parsed.notices]
@@ -72,8 +72,8 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
       case 'impossible': return { ok: false, issue: `Status Date ${shown} is not a real calendar date.` }
       case 'date': cal = raw.date; break
       case 'slash': {
-        const mf = isValidDate({ y: raw.y, m: raw.a, d: raw.b })
-        if (!mf) return { ok: false, issue: `Status Date ${shown} is valid only as day/month/year, but this file is read month first.` }
+        const validMonthFirst = isValidDate({ y: raw.y, m: raw.a, d: raw.b })
+        if (!validMonthFirst) return { ok: false, issue: `Status Date ${shown} is valid only as day/month/year, but this file is read month first.` }
         if (dayFirstOnly && raw.a !== raw.b && raw.b <= 12) {
           return { ok: false, issue: `Status Date ${shown} could be month/day or day/month because this file mixes both orders.` }
         }
@@ -107,7 +107,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     }
     const v = rec.values
     const norm = {} as Record<Field, string>
-    for (const f of FIELDS) norm[f] = normalizeText(v[f])
+    for (const f of FIELDS) norm[f] = f === 'email' ? v.email.trim().toLowerCase() : normalizeText(v[f])
     const dateResult = resolve(v.date, dataIndex++)
     const row = base(rec.row, rec.raw, {
       name: collapse(v.name),
@@ -118,10 +118,11 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
       date: v.date,
       warnings: [...rec.warnings],
     })
-    const datePart = dateResult.ok ? toIso(dateResult.date) : dateResult.future ? toIso(dateResult.future) : norm.date
+    if (dateResult.ok) norm.date = toIso(dateResult.date)
+    else if (dateResult.future) norm.date = toIso(dateResult.future)
     if (dateResult.ok) row.age = today - dayNumber(dateResult.date)
     const key = norm.email && norm.job ? JSON.stringify([norm.email, norm.job]) : null
-    const signature = JSON.stringify([norm.name, norm.manager, norm.status, datePart])
+    const signature = JSON.stringify([norm.name, norm.manager, norm.status, norm.date])
     rows.push(row)
     items.push({ row, norm, date: dateResult, signature, key })
   }
@@ -135,6 +136,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     groups.set(item.key, group)
     const original = group.get(item.signature)
     if (original) {
+      item.row.warnings.push(...fieldIssues(item).issues)
       Object.assign(item.row, {
         outcome: 'duplicate',
         reason: `Exact copy of row ${original.row.row}. Counted once.`,
@@ -148,7 +150,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     const rowList = group.length > 8
       ? `${group[0].row.row} and ${group.length - 1} related records`
       : listRows(group.map((g) => g.row.row))
-    const differ = CONFLICT_FIELDS.filter((f) => new Set(group.map((g) => conflictValue(g, f))).size > 1)
+    const differ = CONFLICT_FIELDS.filter((f) => new Set(group.map((g) => g.norm[f])).size > 1)
       .map((f) => FIELD_LABELS[f]).join(', ')
     if (group.every((g) => g.norm.status === REJECTED)) {
       for (const g of group) {
@@ -240,11 +242,6 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     notices,
     blanks: parsed.blanks,
   }
-}
-
-function conflictValue(item: Item, field: Field): string {
-  if (field !== 'date') return item.norm[field]
-  return item.date.ok ? toIso(item.date.date) : item.date.future ? toIso(item.date.future) : item.norm.date
 }
 
 function base(row: number, raw: string[], fields: Partial<RecordRow>): RecordRow {

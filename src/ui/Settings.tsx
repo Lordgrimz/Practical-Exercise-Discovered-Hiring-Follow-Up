@@ -46,7 +46,7 @@ export function Settings({
     <form className="settings" onSubmit={submit} noValidate aria-describedby={error ? 'settings-error' : undefined}>
       <fieldset className="settings-group">
         <legend>Waiting periods</legend>
-        <p className="hint">An application is flagged when its days in status are greater than the wait. Rejected records are always closed.</p>
+        <p className="hint">An application is flagged when its days in status are greater than the wait. Rejected applications stay out of emails. Conflicting records are held for review.</p>
         <div className="wait-grid">
           {ACTIVE.map((status) => {
             const id = `wait-${status.replace(/\s+/g, '-').toLowerCase()}`

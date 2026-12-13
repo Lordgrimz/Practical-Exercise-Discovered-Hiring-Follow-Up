@@ -13,9 +13,11 @@ describe('parseCsv file-level errors', () => {
     expect(() => parseCsv(text('\r\n\n  \n'))).toThrow('The selected file is empty.')
   })
 
-  it('explains a header-only file, including one with only empty records', () => {
+  it('distinguishes a header-only file from empty records and blank lines', () => {
     expect(() => parseCsv(text(`${HEADER}\r\n`))).toThrow('The file has column headings but no application rows.')
-    expect(() => parseCsv(text(`${HEADER}\n\n,,,,,,\n`))).toThrow('no application rows')
+    const parsed = parseCsv(text(HEADER + '\n\n,,,,,,\n""\r\n'))
+    expect(parsed.blanks).toBe(1)
+    expect(kinds(parsed.records)).toEqual([[3, 'empty'], [4, 'empty']])
   })
 
   it('rejects invalid UTF-8', () => {
@@ -49,7 +51,7 @@ describe('parseCsv records', () => {
     const r2 = at(2), r5 = at(5), r11 = at(11), r13 = at(13), r12 = at(12)
     if (r2.kind !== 'data' || r5.kind !== 'data' || r11.kind !== 'data' || r13.kind !== 'malformed' || r12.kind !== 'malformed') throw new Error('kind')
     expect(r2.values.name).toBe('Lopez, Ana')
-    expect(r5.values.name).toBe('Cara "CJ"\nDiaz')
+    expect(r5.values.name).toBe('Cara "CJ"\r\nDiaz')
     expect(at(6).raw[0]).toBe('<b>Dee</b>')
     expect(r11.warnings).toEqual(['Row is missing 1 trailing optional value; treated as blank.'])
     expect(r13.expected).toBe(7)

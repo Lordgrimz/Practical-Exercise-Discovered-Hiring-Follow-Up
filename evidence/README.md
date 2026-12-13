@@ -2,6 +2,8 @@
 
 [Command output](test-output.txt) covers installation, type checking, unit tests in New York and Auckland time zones, the build, offline browser workflows and the large CSV check. Runs used Windows 11 on an AMD Ryzen 7 5800H with about 16 GB of memory and Chromium 160.0.8195.19.
 
+The final clean install passed type checking, 79 unit tests in each time zone, 17 browser workflows and the separate large-file test. The [review record](review.md) describes the fixes that were retested.
+
 ## Sample check
 
 With default waiting periods and a reporting date of November 30, 2026, both the classifier and the offline page matched the [expected spreadsheet rows](../tests/fixtures/sample-expected.json) from the [pre-build plan](../plan.md).
@@ -29,8 +31,8 @@ Dana had two held rows and Mike had six. Ten lacked a manager. Row 45 had two is
 
 Playwright opened a copy of the standalone HTML in an otherwise empty folder. The browser was offline. The tests checked for unexpected requests, page errors, external resources and changes to the URL. Real local file storage restored settings after a reload. Tests also simulated blocked reads, failed writes, corrupt settings and a denied clipboard. The native clipboard check granted permission in Chromium and pasted both managers' subjects and bodies into a second plain-text field. Full-text comparisons checked every paste.
 
-A clean-install run took 279 ms from opening the HTML to sample results and 606 ms from file selection through four verified pastes. These are separate automated timings. The under-ten-minute setup and under-two-minute weekly workflow targets still need a timed human walkthrough, including reading the instructions and checking the messages. An external desktop editor was not tested.
+A clean-install run took 292 ms from opening the HTML to sample results and 617 ms from file selection through four verified pastes. These are separate automated timings. The under-ten-minute setup and under-two-minute weekly workflow targets still need a timed human walkthrough, including reading the instructions and checking the messages. An external desktop editor was not tested.
 
-The generated 10,000-row file reached usable results in 561 ms in that run, inside the five-second target. Each of two drafts contained all 4,900 expected applications. The other 200 records were held. Tests compared the complete copied text and navigated to the last row of both tables. Timing varies by device. See the final lines of the command output for repeat runs.
+The generated 10,000-row file reached usable results in 490 ms in that run, inside the five-second target. Each of two drafts contained all 4,900 expected applications. The other 200 records were held. Tests compared the complete copied text and navigated to the last row of both tables. Timing varies by device.
 
 The build log includes npm's install-script notice for esbuild and Vite's warnings about ignored React client directives from the icon library. The build, byte comparison and offline checks completed successfully.

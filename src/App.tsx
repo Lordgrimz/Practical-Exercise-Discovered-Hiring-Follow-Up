@@ -6,7 +6,8 @@ import { parseCsv, type ParsedCsv } from './import'
 import { classify } from './applications'
 import { makeDrafts } from './drafts'
 import { DEFAULTS, loadPreferences, resetPreferences, savePreferences, validatePreferences } from './preferences'
-import { formatDate, isoParts, localToday } from './ui/format'
+import { formatDate } from './ui/format'
+import { parseIso, todayIso } from './dates'
 import { useMediaQuery } from './ui/hooks'
 import { Inbox, type Copied, type CopyIssue, type CopyKind } from './ui/Inbox'
 import { Settings } from './ui/Settings'
@@ -28,7 +29,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [importError, setImportError] = useState('')
   const [dragging, setDragging] = useState(false)
-  const [date, setDate] = useState(localToday)
+  const [date, setDate] = useState(todayIso)
 
   const [copied, setCopied] = useState<Copied>({})
   const [copyIssue, setCopyIssue] = useState<CopyIssue>(null)
@@ -43,7 +44,7 @@ export default function App() {
   const runToken = useRef(0)
   const reviewRef = useRef<HTMLDivElement>(null)
 
-  const dateValid = isoParts(date) !== null
+  const dateValid = parseIso(date) !== null
   const derived = useMemo((): { report: Report | null; error: string } => {
     if (!loaded || !dateValid) return { report: null, error: '' }
     try {
@@ -87,7 +88,11 @@ export default function App() {
     ?? drafts[0]
   const activeName = active?.manager ?? ''
   const filterDraft = reviewFilter ? drafts.find((d) => d.manager === reviewFilter) : undefined
-  const reviewRows = filterDraft ? filterDraft.held : heldRows
+  const reviewRows = useMemo(() => {
+    if (!filterDraft) return heldRows
+    const conflicts = new Set(filterDraft.held.flatMap(r => r.conflict ? [r.conflict] : []))
+    return heldRows.filter(row => row.manager === filterDraft.manager || (row.conflict && conflicts.has(row.conflict)))
+  }, [filterDraft, heldRows])
 
   function clearRun() {
     runToken.current++
@@ -110,7 +115,9 @@ export default function App() {
     setImportError('')
     setBusy(true)
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer())
+      const bytes = new Uint8Array(await file.arrayBuffer().catch(() => {
+        throw new Error('The file could not be read. Save a fresh export from Discovered and select it again.')
+      }))
       if (token !== importToken.current) return
       const parsed = parseCsv(bytes)
       if (token !== importToken.current) return
@@ -352,7 +359,9 @@ export default function App() {
                   >
                     {filterDraft ? (
                       <div className="filter-bar">
-                        <span>Showing {filterDraft.held.length} held for <strong>{filterDraft.manager}</strong></span>
+                        <span>Showing {filterDraft.held.length} held for <strong>{filterDraft.manager}</strong>
+                          {reviewRows.length > filterDraft.held.length && ' plus related rows from the same conflicts.'}
+                        </span>
                         <button type="button" className="link-btn" data-testid="all-held" onClick={() => setReviewFilter(null)}>
                           Show all {heldRows.length} held records
                         </button>

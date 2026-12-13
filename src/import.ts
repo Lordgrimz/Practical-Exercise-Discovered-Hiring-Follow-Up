@@ -31,6 +31,33 @@ export const normalizeHeader = (value: string) => value.trim().replace(/\s+/g, '
 const OPTIONAL = new Set(['assessment score'])
 const FIX = 'Export the file again from Discovered as comma-delimited UTF-8 CSV and select it here.'
 
+// Papa accepts one record separator. Normalize mixed exports without rewriting
+// embedded newlines, and distinguish a blank line from an explicit empty field.
+function recordLines(source: string) {
+  const lines: string[] = []
+  const blankRows = new Set<number>()
+  let quoted = false
+  let start = 0
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i]
+    if (quoted) {
+      if (ch === '"') {
+        if (source[i + 1] === '"') i++
+        else quoted = false
+      }
+    } else if (ch === '"' && (i === start || source[i - 1] === ',')) {
+      quoted = true
+    } else if (ch === '\r' || ch === '\n') {
+      if (i === start) blankRows.add(lines.length + 1)
+      lines.push(source.slice(start, i))
+      if (ch === '\r' && source[i + 1] === '\n') i++
+      start = i + 1
+    }
+  }
+  lines.push(source.slice(start))
+  return { csv: lines.join('\n'), blankRows }
+}
+
 export function parseCsv(bytes: Uint8Array): ParsedCsv {
   let text: string
   try {
@@ -39,17 +66,17 @@ export function parseCsv(bytes: Uint8Array): ParsedCsv {
     throw new Error(`This file is not valid UTF-8 text, so names could be misread. ${FIX}`)
   }
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
-  text = text.replace(/\r\n?/g, '\n')
   if (text.trim() === '') throw new Error(`The selected file is empty. ${FIX}`)
 
-  const result = Papa.parse<string[]>(text, { delimiter: ',', newline: '\n', quoteChar: '"', skipEmptyLines: false })
+  const { csv, blankRows } = recordLines(text)
+  const result = Papa.parse<string[]>(csv, { delimiter: ',', newline: '\n', quoteChar: '"', skipEmptyLines: false })
   const quoteError = result.errors.find((e) => e.type === 'Quotes')
   if (quoteError) {
     const row = quoteError.row !== undefined ? ` near row ${quoteError.row + 1}` : ''
     throw new Error(`A quoted value is not closed or is malformed${row}, so row boundaries are uncertain. Fix the quotes or ${FIX[0].toLowerCase()}${FIX.slice(1)}`)
   }
   const data = result.data
-  if (text.endsWith('\n') && data.length > 0 && isBlank(data[data.length - 1])) data.pop()
+  if (csv.endsWith('\n') && data.length > 0 && isBlank(data[data.length - 1])) data.pop()
 
   const header = data[0]
   const normalized = header.map(normalizeHeader)
@@ -89,7 +116,7 @@ export function parseCsv(bytes: Uint8Array): ParsedCsv {
   for (let i = 1; i < data.length; i++) {
     const raw = data[i]
     const row = i + 1
-    if (raw.length === 1 && raw[0] === '') { blanks++; continue }
+    if (blankRows.has(row)) { blanks++; continue }
     if (raw.every((v) => v.trim() === '')) { records.push({ row, kind: 'empty', raw }); continue }
     const warnings: string[] = []
     let fields = raw
@@ -107,7 +134,7 @@ export function parseCsv(bytes: Uint8Array): ParsedCsv {
     records.push({ row, kind: 'data', raw, values, warnings })
   }
 
-  if (!records.some((r) => r.kind !== 'empty')) {
+  if (!records.length) {
     throw new Error(`The file has column headings but no application rows. ${FIX}`)
   }
   return { header, columns, extras, records, blanks, notices }

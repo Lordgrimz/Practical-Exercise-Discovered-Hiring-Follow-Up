@@ -151,3 +151,15 @@ describe('classify', () => {
     ])
   })
 })
+
+it('preserves internal spaces in email keys and reports quality issues on duplicate rows', () => {
+  const parsed = inline([
+    'A,"""a b""@example.test",Tech,M,Offer Sent,2026-11-01',
+    'B,"""a  b""@example.test",Tech,M,Offer Sent,2026-11-01',
+    'C,c@example.test,Tech,,Rejected,',
+    'C, C@example.test ,Tech,,Rejected,',
+  ].join('\n'))
+  const { rows } = classify(parsed, '2026-11-30', DEFAULT_THRESHOLDS)
+  expect(rows.map(row => row.outcome)).toEqual(['included','included','closed','duplicate'])
+  expect(rows[3].warnings).toEqual(['Hiring Manager is blank.', 'Status Date is blank.'])
+})

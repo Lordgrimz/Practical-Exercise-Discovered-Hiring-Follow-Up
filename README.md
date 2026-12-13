@@ -17,7 +17,7 @@ If copying is blocked, the page selects the text. Press **Ctrl+C** (or **Command
 
 Export the applications you want checked, including older open applications if available. The tool checks every record in the file. It cannot find applications left out of the export. Use today's reporting date for a current export or choose the date the snapshot represents. Check the latest valid status date against your expectations.
 
-**You can copy the prepared emails immediately.** Open **Records excluded from emails** below the inbox when you want to investigate. You can also open one manager's held records from their draft and switch back to all records. A manager with no qualifying applications has no message to copy.
+**You can copy the prepared emails immediately.** Open **Records excluded from emails** below the inbox when you want to investigate. You can also open one manager's held records from their draft and switch back to all records. If two records disagree about the manager, both appear together for context. The manager's held count includes only rows naming that manager. A manager with no qualifying applications has no message to copy.
 
 - **High** means the wait has passed but information such as the hiring manager is missing.
 - **Medium** means the tool cannot decide safely. Check conflicting rows, dates, statuses and malformed records.
@@ -54,7 +54,7 @@ Candidate Name,Email,Job Title,Hiring Manager,Status,Status Date
 ```
 
 - Prefer dates like `2026-11-25`. The tool also accepts `11/25/2026` (month first) and `25 Nov 2026`. Evidence of a day-first convention puts ambiguous dates on hold. Future dates and invalid dates cannot establish an age.
-- Spaces and letter case are normalized for comparison. Email and job together identify an application. Matching copies across the six fields count once. Disagreements are held together. Different jobs stay separate. A missing email or job prevents reliable matching. Assessment scores and extra columns do not affect the decision.
+- Comparisons ignore letter case and trim outer spaces. Internal spaces in email addresses are preserved. Email and job together identify an application. Matching copies across the six fields count once. Disagreements are held together. Different jobs stay separate. A missing email or job prevents reliable matching. Assessment scores and extra columns do not affect the decision.
 - Candidate addresses never serve as recipients. The export lacks manager addresses. Managers with the same normalized name share a list, so check the recipient and contents before sending.
 - The app loads no remote resources. CSV contents, drafts, reporting date and copy progress stay in memory. Closing or refreshing clears the run. The original CSV, clipboard and messages you paste are outside the app's control.
 - The browser can save **only the shared wording and six waits** for this file. Keep personal information out of the wording. Moving the HTML file, private browsing or browser restrictions can affect persistence. If saving fails, settings work in the current tab. **Reset to defaults** restores both groups and tries to remove the saved preferences.
@@ -65,7 +65,7 @@ A single HTML file works without a company login or a mail integration. Plain te
 
 ## Project and verification
 
-[Definition of done and decisions](decisions.md) · [Customer questions](customer-questions.md) · [Plan and expected rows](plan.md) · [Test evidence](evidence/README.md) · [Next steps and reuse](next-steps.md)
+[Definition of done and decisions](decisions.md) · [Customer questions](customer-questions.md) · [Plan and expected rows](plan.md) · [Test evidence](evidence/README.md) · [Implementation review](evidence/review.md) · [Next steps and reuse](next-steps.md)
 
 For developers, use Node.js 24 LTS and npm in this directory. Installation needs internet access. The finished HTML runs independently.
 

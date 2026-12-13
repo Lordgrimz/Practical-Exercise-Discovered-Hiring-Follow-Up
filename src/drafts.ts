@@ -4,8 +4,6 @@ import type { ManagerDraft, RecordRow, Template } from './model'
 
 const SECTIONS = ['Follow-up needed', 'Please verify'] as const
 
-
-
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** Malformed and empty records may carry shifted values, so their manager label is not reliable. */

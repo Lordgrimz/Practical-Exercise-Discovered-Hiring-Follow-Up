@@ -89,6 +89,7 @@ export function QualitySummary({ report, t }: { report: Report; t: Tally }) {
   if (t.below) items.push(`${plural(t.below, 'application')} ${t.below === 1 ? 'is' : 'are'} still within the waiting period.`)
   if (t.closed) items.push(`${plural(t.closed, 'closed record')} need${t.closed === 1 ? 's' : ''} no hiring action.`)
   if (t.duplicate) items.push(`${plural(t.duplicate, 'extra copy', 'extra copies')} of identical records ${t.duplicate === 1 ? 'was' : 'were'} counted once.`)
+  if (t.records === 0) items.push('No applications found. Choose an export that includes application rows.')
   if (t.empty) items.push(`${plural(t.empty, 'empty record')} contained no values.`)
   if (report.blanks) items.push(`${plural(report.blanks, 'blank line')} skipped.`)
   return (

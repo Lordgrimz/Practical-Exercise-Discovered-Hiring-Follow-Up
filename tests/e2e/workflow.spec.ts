@@ -301,3 +301,88 @@ test('a clean week with nothing due has no copy buttons, and malformed rows disp
   await expect(page.locator('[data-testid="review-row"][data-row="6"]')).toContainText('<script>alert(1)</script>')
   await expect(page.getByTestId('body')).not.toHaveValue(/Ivy Jones|Jo King|<script>/)
 })
+
+test('each wait changes only its status, and each wording field changes only its own text', async ({openApp,page}) => {
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  const statuses = ['New candidate','Send Assessment','Assessment Completed','Interview Requested','Interview Scheduled','Offer Sent']
+  const rows = statuses.map((status,i) => 'Applicant ' + i + ',case' + i + '@example.com,Tech,Lee,' + status + ',2026-11-22')
+  await page.getByTestId('file').setInputFiles(csv([header,...rows].join('\n')))
+  const body = page.getByTestId('body')
+  await expect(body).toBeVisible()
+  const original = await content(body)
+  const subject = await content(page.getByTestId('subject'))
+  await openSettings(page)
+  for (const status of statuses) {
+    await field(page,status).fill('8')
+    await page.getByTestId('apply').click()
+    const included = await content(body)
+    statuses.forEach((other,i) => expect(included.includes('Applicant ' + i + ' · Tech')).toBe(other !== status))
+    await page.getByTestId('reset').click()
+    await expect(body).toHaveValue(original)
+  }
+  for (const label of ['Subject prefix','Greeting','Introduction','Sign-off']) {
+    const text = 'Custom ' + label + ' $&'
+    await page.getByLabel(label, {exact:true}).fill(text)
+    await page.getByTestId('apply').click()
+    const updated = await content(body)
+    const head = await content(page.getByTestId('subject'))
+    if (label === 'Subject prefix') {
+      expect(head).toContain(text)
+      expect(updated).toBe(original)
+    } else {
+      expect(updated).toContain(text)
+      expect(head).toBe(subject)
+      expect(updated.match(/Next action:/g)).toHaveLength(6)
+    }
+    await page.getByTestId('reset').click()
+  }
+})
+
+test('slow file reads cannot replace a newer import, and reader failure clears the result', async ({openApp,page}) => {
+  await page.addInitScript(() => {
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function () {
+      if (this.name === 'unreadable.csv') throw new DOMException('Read failed', 'NotReadableError')
+      if (this.name === 'slow.csv') await new Promise<void>(resolve => {
+        document.addEventListener('finish-read', () => resolve(), {once:true})
+      })
+      return read.call(this)
+    }
+  })
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  const old = csv(header+'\nOld,o@example.com,Tech,Blair,New candidate,2026-11-01')
+  await page.getByTestId('file').setInputFiles({...old,name:'slow.csv'})
+  await page.getByTestId('file').setInputFiles(sample)
+  await expect(manager(page,'Dana Wu')).toBeVisible()
+  await page.evaluate(() => document.dispatchEvent(new Event('finish-read')))
+  await page.getByRole('button',{name:'Review excluded records'}).click()
+  await expect(page.getByTestId('review-row')).toHaveCount(18)
+  await expect(manager(page,'Dana Wu')).toBeVisible()
+  await page.getByTestId('file').setInputFiles({...old,name:'unreadable.csv'})
+  await expect(page.getByRole('alert')).toContainText(/fresh export|export.*again/i)
+  await expect(page.getByTestId('copy-body')).toHaveCount(0)
+})
+
+
+test('manager review shows conflicting owners together without inflating the owner count', async ({page,openApp}) => {
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  await page.getByTestId('file').setInputFiles(csv([header,
+    'Sam,s@example.com,Tech,Dana,Offer Sent,2026-11-01',
+    'Sam,s@example.com,Tech,Mike,Offer Sent,2026-11-01',
+    'Joe,j@example.com,Tech,Mike,Offer Sent,',
+  ].join('\n')))
+  await expect(page.getByTestId('held-link')).toContainText('1 held record')
+  await page.getByTestId('held-link').click()
+  await expect(page.getByTestId('review-row')).toHaveCount(2)
+  await expect(page.getByTestId('review-row').last()).toContainText('Mike')
+  await expect(page.getByTestId('review-row').last()).toContainText('Hiring Manager differs')
+  await page.getByTestId('all-held').click()
+  await expect(page.getByTestId('review-row')).toHaveCount(3)
+  await page.getByTestId('file').setInputFiles(csv(header+'\n,,,,,\n\n""\n'))
+  await expect(page.getByText('2 empty records contained no values.')).toBeVisible()
+  await expect(page.getByText('1 blank line skipped.')).toBeVisible()
+  await expect(page.getByTestId('manager')).toHaveCount(0)
+})
