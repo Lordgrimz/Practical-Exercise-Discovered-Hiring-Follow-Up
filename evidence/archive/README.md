@@ -1,8 +1,14 @@
 # Previous verification runs
 
-[Back to the latest results](README.md)
+[Back to the latest results](../latest/README.md)
 
 These screenshots, timings and counts reflect earlier versions of the tool.
+
+## December 14 · Email editor before the formatting checks
+
+[Sample](editor-sample.png) · [Email preview](editor-preview.png) · [Issue counts](editor-issues.png) · [Mobile](editor-mobile.png) · [Clean export](editor-clean.png) · [Messy export](editor-messy.png) · [Excluded rows](editor-fixes.png)
+
+The [test run for commit `43e9e38`](editor-tests.txt) passed 107 unit tests in each time zone, 27 browser tests and three large-file tests. A subsequent check found a gap. The unknown status kept row 6 out of the email, but correcting the status alone let the name `<b>Dee</b>` into the draft as literal text. The [current checks](../latest/README.md) cover that case.
 
 ## December 14 · Excluded records by issue
 
@@ -16,7 +22,7 @@ Keyboard checks verified focus on each destination heading. The due list fit at 
 
 ## December 14 · Revised waiting periods
 
-[Research and decision](../follow-up-research.md) · [Expected source rows](../tests/fixtures/sample-expected.json) · [Sample inbox](timing-sample.png) · [Narrow inbox](timing-narrow.png) · [Settings](timing-settings.png)
+[Research and decision](../../follow-up-research.md) · [Expected source rows](../../tests/fixtures/sample-expected.json) · [Sample inbox](timing-sample.png) · [Narrow inbox](timing-narrow.png) · [Settings](timing-settings.png)
 
 [Build and test results](timing-tests.txt) cover type checking, 99 unit tests in each of two time zones, the single-file build, 23 offline browser tests and three large-file tests. The 10,000-row checks reached usable results in 298 ms with two managers and 327 ms with 100 managers. The download test compared the preview with the first three CSV rows and checked an eight-day-old offer with a twelve-day wait.
 
@@ -64,7 +70,7 @@ The final clean install passed type checking, 85 unit tests in each time zone, 1
 
 ### Sample check
 
-With the original waiting periods and a reporting date of November 30, 2026, both the classifier and the offline page matched the expected spreadsheet rows from the [pre-build plan](../plan.md).
+With the original waiting periods and a reporting date of November 30, 2026, both the classifier and the offline page matched the expected spreadsheet rows from the [pre-build plan](../../plan.md).
 
 | Outcome | Expected | Observed |
 | --- | ---: | ---: |
@@ -84,7 +90,7 @@ Dana had two held rows and Mike had six. Ten lacked a manager. Row 45 had two is
 - [Clean export](clean.png) with five applications in emails, two within their waiting periods and one closed
 - [Supplied sample](sample.png) and [narrow window](narrow.png)
 - [Settings](settings.png) and [search across 100 managers](many-managers.png)
-- [Messy export](messy.png) with bad dates, unrecognized statuses, shifted columns and a missing manager. Four records entered emails, nine were held and one was closed. Empty records and blank lines are counted separately.
+- [Messy export](messy.png) with bad dates, unrecognized statuses, shifted columns and a missing manager. Row 6 deliberately contains `<b>Dee</b>` and a script-like status in the [test file](../../tests/fixtures/messy.csv). The review table shows both as text. Four records entered emails, nine were held and one was closed. Empty records and blank lines are counted separately.
 
 ### What the checks establish
 

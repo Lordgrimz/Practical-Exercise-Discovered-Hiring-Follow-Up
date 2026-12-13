@@ -20,6 +20,8 @@ The office manager reviews applications and prepares a separate follow-up list f
 
 **Issue** — A reason a record needs correction. One record can have several issues and counts once in the review list.
 
+**Invalid candidate name** — The name contains a formatting tag, such as `<b>Dee</b>`. Check the original name in Discovered and correct it before exporting again.
+
 **Due without a manager** — The subset of excluded records that need a follow-up or weekly check and have no hiring manager. Records with uncertain timing stay in the full review list.
 
 **Data quality summary** — A record of issues in the export, including missing information on closed **applications** that require no hiring action.

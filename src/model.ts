@@ -3,6 +3,7 @@ export const ACTIVE = [
   'Interview Requested', 'Interview Scheduled', 'Offer Sent',
 ] as const
 export type ActiveStatus = typeof ACTIVE[number]
+export type ApplicationField = 'name' | 'email' | 'job' | 'manager'
 export type Thresholds = Record<ActiveStatus, number>
 export interface Template {
   subject: string
@@ -33,6 +34,7 @@ export interface RecordRow {
   action: string
   section?: 'Follow-up needed' | 'Please verify'
   warnings: string[]
+  invalidFields?: ApplicationField[]
   malformed?: boolean
   conflict?: string // stable group ID for related rows
 }

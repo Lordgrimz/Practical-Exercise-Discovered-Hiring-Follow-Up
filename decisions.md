@@ -131,6 +131,12 @@ Rosa's HVAC Technician application on row 7 remains eligible for Mike's list ind
 
 **Option B · Issue with timing context.** Tell the office manager what is wrong and what to do next. Use the same short issue labels in the manager preview and Candidates. Keep valid drafts available while the office manager resolves exclusions.
 
+**December 14 update · Unexpected formatting in the export.** Hold an active application when the candidate name, hiring manager, job title or email contains an HTML tag. Name the affected field in **Issue**. A tagged manager name cannot identify a recipient. Keep the original text available for review and keep the record out of email drafts and manager spreadsheets. Removing tags automatically could change a name or merge unrelated records.
+
+For example, row 6 of the [messy export](tests/fixtures/messy.csv) has both **Invalid candidate name** and **Unknown status**. Fixing the status alone still leaves the name `<b>Dee</b>`. Correct both fields in Discovered, export the CSV again and choose **Replace file**. Normal punctuation such as the apostrophe in O’Neil or the ampersand in A&B is fine.
+
+The other filters are **Invalid hiring manager**, **Invalid job title** and **Invalid email**. If the manager’s name is valid, the application still counts toward that manager’s excluded total. An invalid manager appears only in Candidates. The check looks for literal markup. It leaves encoded text such as `&lt;b&gt;` unchanged and does not verify whether an email address can receive mail.
+
 | Issue shown | Next step | November 30 sample |
 | --- | --- | ---: |
 | No hiring manager · Follow-up due | Assign a manager | 5 |

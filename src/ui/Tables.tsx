@@ -77,7 +77,8 @@ export function Candidates({ rows, initial, onManager }: Props) {
     apply(setFilter(filters, key, value))
   }
   const options = useMemo(() => FIELDS.map(field => ({
-    field, values: [...new Set(rows.map(row => row[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    field, values: [...new Set(rows.filter(row => field !== 'manager' || !row.invalidFields?.includes(field))
+      .map(row => row[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
   })), [rows])
   const outcomeKeys = useMemo(() => (Object.keys(OUTCOMES) as Outcome[])
     .filter(key => key !== 'empty' || rows.some(row => row.outcome === 'empty')), [rows])
@@ -243,8 +244,8 @@ export function Candidates({ rows, initial, onManager }: Props) {
                 </th>
                 <td className="candidate-state">
                   <span className="candidate-status">{row.status || (row.outcome === 'held' ? '—' : 'Missing status')}</span>
-                  {row.manager ? <small><button className="link-btn" type="button"
-                    onClick={() => onManager(row.manager)}>{row.manager}</button></small>
+                  {row.manager ? <small>{row.invalidFields?.includes('manager') ? row.manager
+                    : <button className="link-btn" type="button" onClick={() => onManager(row.manager)}>{row.manager}</button>}</small>
                     : row.outcome !== 'held' && <small>No manager</small>}
                 </td>
                 <td className="candidate-age" title={days(row.age)}>

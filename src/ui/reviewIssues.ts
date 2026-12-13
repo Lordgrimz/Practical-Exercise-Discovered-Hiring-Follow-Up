@@ -13,6 +13,10 @@ export const ISSUES = {
   name: 'Missing candidate name',
   email: 'Missing email',
   job: 'Missing job title',
+  'invalid-name': 'Invalid candidate name',
+  'invalid-email': 'Invalid email',
+  'invalid-job': 'Invalid job title',
+  'invalid-manager': 'Invalid hiring manager',
 } as const
 
 export type Issue = keyof typeof ISSUES
@@ -31,6 +35,7 @@ export function reviewIssues(row: RecordRow): Issue[] {
   if (!row.name) issues.push('name')
   if (!row.email) issues.push('email')
   if (!row.job) issues.push('job')
+  for (const field of row.invalidFields ?? []) issues.push(`invalid-${field}`)
   return issues
 }
 
@@ -65,13 +70,19 @@ const fixes: Record<Issue, string> = {
   name: 'Add the candidate name',
   email: 'Add the email',
   job: 'Add the job title',
+  'invalid-name': 'Correct the candidate name',
+  'invalid-email': 'Correct the email',
+  'invalid-job': 'Correct the job title',
+  'invalid-manager': 'Correct the hiring manager',
 }
 
 const missing = new Set<Issue>(['manager', 'missing-date', 'missing-status', 'name', 'email', 'job'])
+const markup = new Set<Issue>(['invalid-name', 'invalid-email', 'invalid-job', 'invalid-manager'])
 
 export function reviewNextStep(issues: Issue[]) {
   if (issues.includes('conflict')) return fixes.conflict
   if (issues.length === 1) return fixes[issues[0]]
   if (issues.length > 1 && issues.every(issue => missing.has(issue))) return 'Add missing details'
+  if (issues.some(issue => markup.has(issue))) return 'Correct the marked fields'
   return 'Check the source data'
 }

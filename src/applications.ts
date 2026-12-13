@@ -1,4 +1,4 @@
-import type { RecordRow, Report, Thresholds } from './model'
+import type { ApplicationField, RecordRow, Report, Thresholds } from './model'
 import { dayNumber, formatLabel, isValidDate, parseIso, readDate, toIso, type CalendarDate } from './dates'
 import { FIELD_LABELS, FIELDS, plural, type Field, type ParsedCsv } from './import'
 import {
@@ -19,6 +19,9 @@ interface Item {
 }
 
 const CONFLICT_FIELDS: Field[] = ['name', 'manager', 'status', 'date']
+const APPLICATION_FIELDS: ApplicationField[] = ['name', 'email', 'job', 'manager']
+// Match tag-like text, declarations and comment/CDATA openers, while allowing comparisons and ampersands.
+const HTML_MARKUP = /<(?:\/?[a-z][\w:.-]*(?:[\s/](?:[^<>"']|"[^"]*"|'[^']*')*)?>|!--|![a-z][^<>]*>|!\[cdata\[|\?[a-z][^<>]*>)/i
 
 export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds): Report {
   const reporting = parseIso(date)
@@ -119,6 +122,11 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
       date: v.date,
       warnings: [...rec.warnings],
     })
+    const invalidFields = APPLICATION_FIELDS.filter(field => HTML_MARKUP.test(norm[field]))
+    if (invalidFields.length) {
+      row.invalidFields = invalidFields
+      for (const field of invalidFields) row[field] = v[field]
+    }
     if (dateResult.ok) norm.date = toIso(dateResult.date)
     else if (dateResult.future) {
       norm.date = toIso(dateResult.future)
@@ -170,7 +178,9 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
         priority: 'medium',
         conflict,
         reason: `Rows ${rowList} conflict for this application: ${differ} ${differ.includes(',') ? 'differ' : 'differs'}. No row is chosen automatically.`,
-        action: 'Correct the application in Discovered so one current record remains, then import a fresh export.',
+        action: g.row.invalidFields
+          ? `Correct the ${joinAnd(g.row.invalidFields.map(f => FIELD_LABELS[f]))} and resolve the conflicting records in Discovered, then import a fresh export.`
+          : 'Correct the application in Discovered so one current record remains, then import a fresh export.',
       })
       g.row.warnings.push(`Conflicting application starting at row ${group[0].row.row} (${group.length} records).`)
       for (const issue of fieldIssues(g).issues) g.row.warnings.push(issue)
@@ -227,8 +237,13 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     const missing: string[] = []
     const wrong: string[] = []
     let blocking = false
-    for (const f of ['name', 'email', 'job', 'manager'] as const) {
+    for (const f of APPLICATION_FIELDS) {
       if (!item.norm[f]) { issues.push(`${FIELD_LABELS[f]} is blank.`); missing.push(FIELD_LABELS[f]) }
+      else if (item.row.invalidFields?.includes(f)) {
+        issues.push(`${FIELD_LABELS[f]} contains HTML markup: “${item.row[f]}”.`)
+        wrong.push(FIELD_LABELS[f])
+        blocking = true
+      }
     }
     if (!item.norm.status) {
       issues.push('Status is blank.'); missing.push('Status'); blocking = true

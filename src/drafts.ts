@@ -9,9 +9,9 @@ const countLabel = (n: number) => n.toLocaleString('en-US')
 
 const plural = (n: number, word: string) => `${countLabel(n)} ${word}${n === 1 ? '' : 's'}`
 
-/** Malformed and empty records may carry shifted values, so their manager label is not reliable. */
+/** Keep exclusions visible to a known manager even when other fields need correction. */
 function reliableManager(row: RecordRow): string {
-  if (row.outcome === 'empty') return ''
+  if (row.outcome === 'empty' || row.invalidFields?.includes('manager')) return ''
   if (row.malformed) return ''
   return normalizeText(row.manager)
 }

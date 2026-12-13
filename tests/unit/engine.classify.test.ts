@@ -45,7 +45,14 @@ describe('classify', () => {
     expect(report.blanks).toBe(2)
     expect(at(report, 3)).toMatchObject({ name: 'Ben Ortiz', manager: 'Dana Wu', job: 'Office Assistant', status: 'Offer Sent', age: 18 })
     expect(at(report, 5)).toMatchObject({ name: 'Cara "CJ" Diaz', manager: 'Mike Torres', section: 'Please verify' })
-    expect(at(report, 6)).toMatchObject({ name: '<b>Dee</b>', status: '<script>alert(1)</script>', reason: 'Status “<script>alert(1)</script>” is not a recognized status.', action: 'Correct the Status in Discovered, then import a fresh export.' })
+    expect(at(report, 6)).toMatchObject({
+      name: '<b>Dee</b>', status: '<script>alert(1)</script>', invalidFields: ['name'],
+      warnings: [
+        'Candidate Name contains HTML markup: “<b>Dee</b>”.',
+        'Status “<script>alert(1)</script>” is not a recognized status.',
+      ],
+      action: 'Correct the Candidate Name and Status in Discovered, then import a fresh export.',
+    })
     expect(at(report, 8).reason).toBe('Status Date “2026-02-30” is not a real calendar date.')
     expect(at(report, 9).reason).toBe('Status Date “2026-12-05” is after the reporting date, November 30, 2026.')
     expect(at(report, 10).warnings).toEqual(['Email is blank.', 'Hiring Manager is blank.', 'Status Date is blank.'])
