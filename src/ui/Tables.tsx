@@ -1,24 +1,22 @@
 import { Fragment, memo, useMemo, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
-import type { RecordRow } from '../model'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, SlidersHorizontal, X } from 'lucide-react'
+import type { ActiveStatus, RecordRow, Thresholds } from '../model'
 import { normalizeText, ruleFor } from '../rules'
 import { days, plural } from './format'
-import { candidatePages } from './paging'
+import { candidatePages, matchesQuick, overdue, quickCounts, QUICK_FILTERS, type Quick, type Sort } from './paging'
+import {
+  clearScope, DEFAULT_FILTERS, FIELDS, OUTCOMES, panelCount, PRIORITIES, removeScope, scopeChips, setFilter,
+  UNASSIGNED, type Filters, type Outcome,
+} from './candidateFilters'
 import './Tables.css'
 
-const outcomes = {
-  all: 'All', included: 'In emails', held: 'Needs review', below: 'Waiting',
-  closed: 'Closed', duplicate: 'Duplicates', empty: 'Empty',
-}
-const priorities = { high: 'High · Overdue', medium: 'Medium · Check data', low: 'Low · Within wait' }
-const fields = ['job', 'manager', 'status'] as const
-type Outcome = keyof typeof outcomes
+const sorts: Record<Sort, string> = { '': 'Source order', desc: 'Most days first', asc: 'Fewest days first' }
 type Props = {
   rows: RecordRow[]
+  thresholds: Thresholds
   initial: { outcome: 'all' | 'held'; manager: string; priority: '' | 'high' }
   onManager: (name: string) => void
 }
-const defaults = { outcome: 'all' as Outcome, search: '', job: '', manager: '', priority: '', status: '' }
 
 function reviewReason(row: RecordRow) {
   if (row.malformed) return 'Malformed row'
@@ -34,7 +32,37 @@ function reviewReason(row: RecordRow) {
   return null
 }
 
-const outcomeLabels = { ...outcomes, included: 'In email', duplicate: 'Duplicate' }
+const fixes: Record<string, string> = {
+  'Malformed row': 'Fix the CSV row', Conflict: 'Resolve the conflicting rows', 'Missing date': 'Add the status date',
+  'No manager': 'Assign a hiring manager', 'Missing status': 'Add the status', 'Unknown status': 'Correct the status',
+  'Invalid date': 'Correct the status date', 'Missing name': 'Add the candidate name', 'Missing email': 'Add the email',
+  'Missing job': 'Add the job title',
+}
+// Short labels for the full rule actions. They name what to check, never what the check will find.
+const checks: Record<ActiveStatus, string> = {
+  'Assessment Completed': 'Check call history', 'Interview Requested': 'Check booking',
+  'New candidate': 'Review the application', 'Send Assessment': 'Check the invite went out',
+  'Interview Scheduled': 'Check the interview date', 'Offer Sent': 'Check for an offer reply',
+}
+
+function nextStep(row: RecordRow, thresholds: Thresholds) {
+  const rule = ruleFor(row.status)
+  switch (row.outcome) {
+    case 'included': return rule ? checks[rule.status] : row.action
+    case 'held': {
+      const reason = reviewReason(row)
+      return (reason && fixes[reason]) || 'Check the source data'
+    }
+    case 'below': {
+      if (!rule || row.age === null) return 'None yet'
+      return 'None yet · due in ' + days(thresholds[rule.status] + 1 - row.age)
+    }
+    case 'duplicate': return 'None · duplicate row'
+    default: return 'None'
+  }
+}
+
+const outcomeLabels = { ...OUTCOMES, included: 'In email', duplicate: 'Duplicate' }
 
 function Details({ row }: { row: RecordRow }) {
   return <div className="candidate-detail">
@@ -53,52 +81,115 @@ const Options = memo(function Options({ values }: { values: string[] }) {
   return <>{values.map(value => <option key={value} value={value}>{value}</option>)}</>
 })
 
-export function Candidates({ rows, initial, onManager }: Props) {
-  const [filters, setFilters] = useState<typeof defaults>({ ...defaults, ...initial })
+const SortIcon = { '': ArrowUpDown, desc: ArrowDown, asc: ArrowUp }
+const nextSort: Record<Sort, Sort> = { '': 'desc', desc: 'asc', asc: '' }
+
+export function Candidates({ rows, thresholds, initial, onManager }: Props) {
+  const [filters, setFilters] = useState<Filters>({ ...DEFAULT_FILTERS, ...initial })
+  const [panelOpen, setPanelOpen] = useState(false)
   const [page, setPage] = useState(0)
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  function update(changes: Partial<typeof defaults>) {
-    setFilters({ ...filters, ...changes })
+  function apply(next: Filters) {
+    setFilters(next)
     setPage(0)
   }
-  const unassigned = '\0'
-  const options = useMemo(() => fields.map(field => ({
+  function update<K extends keyof Filters>(key: K, value: Filters[K]) {
+    apply(setFilter(filters, key, value))
+  }
+  const options = useMemo(() => FIELDS.map(field => ({
     field, values: [...new Set(rows.map(row => row[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
   })), [rows])
-  const { pages, hits, related } = useMemo(() => {
+  const outcomeKeys = useMemo(() => (Object.keys(OUTCOMES) as Outcome[])
+    .filter(key => key !== 'empty' || rows.some(row => row.outcome === 'empty')), [rows])
+  // Search, job, manager and status scope the action counts; outcome and priority do not.
+  const scoped = useMemo(() => {
     const query = normalizeText(filters.search)
-    return candidatePages(rows, row =>
-      (filters.outcome === 'all' || filters.outcome === row.outcome)
-      && (!filters.priority || filters.priority === row.priority)
-      && fields.every(field => !filters[field] || (filters[field] === unassigned ? !row[field] : filters[field] === row[field]))
+    return rows.filter(row =>
+      FIELDS.every(field => !filters[field] || (filters[field] === UNASSIGNED ? !row[field] : filters[field] === row[field]))
       && (!query || String(row.row) === query.replace(/^(row\s*|#)/, '')
         || [row.name, row.email, row.job, row.manager].some(value => normalizeText(value).includes(query))))
-  }, [rows, filters])
+  }, [rows, filters.search, filters.job, filters.manager, filters.status])
+  const narrowed = scoped.length !== rows.length
+  const counts = useMemo(() => quickCounts(scoped), [scoped])
+  const { pages, hits, related } = useMemo(() => {
+    const inScope = new Set(scoped)
+    const { outcome, priority, quick } = filters
+    return candidatePages(rows, row => inScope.has(row)
+      && (outcome === 'all' || outcome === row.outcome)
+      && (!priority || priority === row.priority)
+      && (!quick || matchesQuick(row, quick)), filters.sort)
+  }, [rows, scoped, filters.outcome, filters.priority, filters.quick, filters.sort])
   const current = Math.min(page, Math.max(0, pages.length - 1))
+  const chips = scopeChips(filters)
+  const inPanel = panelCount(filters)
+  const Sorted = SortIcon[filters.sort]
+  const sortLabel = 'Time in status, ' + sorts[filters.sort].toLowerCase()
   return <section className="candidates" aria-label="Candidates">
-    <div className="candidate-outcomes" role="group" aria-label="Outcome">
-      {(Object.keys(outcomes) as Outcome[]).filter(key => key !== 'empty' || rows.some(row => row.outcome === 'empty')).map(outcome =>
-        <button key={outcome} type="button" aria-pressed={filters.outcome === outcome}
-          data-testid={'outcome-' + outcome} onClick={() => update({ outcome, priority: outcome === 'held' ? filters.priority : '' })}>{outcomes[outcome]}</button>)}
+    <div className="candidate-actions" role="group" aria-labelledby="candidate-actions-title">
+      <p id="candidate-actions-title" className="candidate-actions-title">
+        To check before sending · applications in this week's emails{narrowed && ', within current filters'}
+      </p>
+      <div className="candidate-action-list">
+        {(Object.keys(QUICK_FILTERS) as Quick[]).map(quick => {
+          const on = filters.quick === quick
+          return <button key={quick} type="button" className="candidate-action" aria-pressed={on} data-testid={'quick-' + quick}
+            onClick={() => update('quick', on ? '' : quick)}>
+            <span className="action-text">
+              <span className="action-label">{QUICK_FILTERS[quick].label}</span>
+              <small>{QUICK_FILTERS[quick].context}</small>
+            </span>
+            <span className="action-count" data-testid={'quick-count-' + quick}>{counts[quick].toLocaleString()}</span>
+          </button>
+        })}
+      </div>
     </div>
-    <div className="candidate-filters">
+    <div className="candidate-toolbar">
       <input type="search" data-testid="candidate-search" aria-label="Search candidates, jobs, managers or row numbers"
-        placeholder="Candidate, job, manager or row" value={filters.search}
-        onChange={e => update({ search: e.target.value })} />
-      {options.map(({ field, values }) =>
-        <select key={field} data-testid={'filter-' + field} aria-label={field[0].toUpperCase() + field.slice(1)}
-          value={filters[field]} onChange={e => update({ [field]: e.target.value })}>
-          <option value="">{field === 'status' ? 'All statuses' : 'All ' + field + 's'}</option>
-          {field === 'manager' && <option value={unassigned}>Unassigned</option>}
-          <Options values={values} />
-        </select>)}
-      <select data-testid="filter-priority" aria-label="Priority" value={filters.priority}
-        onChange={e => update({ priority: e.target.value, outcome: e.target.value ? 'held' : filters.outcome })}>
-        <option value="">All priorities</option>
-        {Object.entries(priorities).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>
-      <button type="button" className="link-btn" data-testid="clear-filters" onClick={() => update(defaults)}>Clear filters</button>
+        placeholder="Search candidate, job, manager or row" value={filters.search}
+        onChange={e => update('search', e.target.value)} />
+      <button type="button" className="btn btn-ghost candidate-filters-toggle" data-testid="filters-toggle"
+        aria-expanded={panelOpen} aria-controls="candidate-filter-panel" onClick={() => setPanelOpen(!panelOpen)}>
+        <SlidersHorizontal size={15} aria-hidden /> Filters
+        {inPanel > 0 && <span className="filter-count" aria-label={plural(inPanel, 'active filter')}>{inPanel}</span>}
+        <ChevronDown size={15} aria-hidden className="disclosure-icon" />
+      </button>
+      <label className="candidate-sort">
+        <span className="sr-only">Sort by time in status</span>
+        <Sorted size={15} aria-hidden />
+        <select data-testid="candidate-sort" value={filters.sort} onChange={e => update('sort', e.target.value as Sort)}>
+          {(Object.keys(sorts) as Sort[]).map(sort => <option key={sort} value={sort}>{sorts[sort]}</option>)}
+        </select>
+      </label>
     </div>
+    <div id="candidate-filter-panel" className="candidate-filter-panel" role="group" aria-label="Filters" hidden={!panelOpen}>
+      <label><span>Outcome</span>
+        <select data-testid="filter-outcome" value={filters.outcome} onChange={e => update('outcome', e.target.value as Outcome)}>
+          {outcomeKeys.map(key => <option key={key} value={key}>{OUTCOMES[key]}</option>)}
+        </select>
+      </label>
+      {options.map(({ field, values }) => <label key={field}><span>{field[0].toUpperCase() + field.slice(1)}</span>
+        <select data-testid={'filter-' + field} value={filters[field]} onChange={e => update(field, e.target.value)}>
+          <option value="">{field === 'status' ? 'All statuses' : 'All ' + field + 's'}</option>
+          {field === 'manager' && <option value={UNASSIGNED}>Unassigned</option>}
+          <Options values={values} />
+        </select>
+      </label>)}
+      <label><span>Priority</span>
+        <select data-testid="filter-priority" value={filters.priority}
+          onChange={e => update('priority', e.target.value as Filters['priority'])}>
+          <option value="">All priorities</option>
+          {Object.entries(PRIORITIES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
+    </div>
+    {chips.length > 0 && <div className="candidate-scope" role="group" aria-label="Active filters" data-testid="active-filters">
+      <span className="scope-label">Showing</span>
+      {chips.map(({ key, label }) => <button key={key} type="button" className="scope-chip" data-testid={'scope-' + key}
+        aria-label={'Remove filter: ' + label} onClick={() => apply(removeScope(filters, key))}>
+        {label} <X size={13} aria-hidden />
+      </button>)}
+      <button type="button" className="link-btn" data-testid="clear-filters" onClick={() => apply(clearScope(filters))}>Reset</button>
+    </div>}
     <nav className="candidate-pages" aria-label="Candidate pages">
       <span aria-live="polite">{plural(hits.size, 'row')}{related > 0 && ' + ' + related + ' related'}
         {pages.length > 1 && ' · Page ' + (current + 1) + ' of ' + pages.length}</span>
@@ -115,28 +206,49 @@ export function Candidates({ rows, initial, onManager }: Props) {
     {!hits.size ? <p>No candidates match these filters.</p> :
       <div className="candidate-scroll" role="region" aria-label="Candidate results" tabIndex={0}>
         <table>
-          <thead><tr>{['Row', 'Candidate', 'Job', 'Manager', 'Status', 'Days', 'Outcome', 'Details'].map(label =>
-            <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <thead><tr>
+            <th scope="col">Candidate</th>
+            <th scope="col">Status</th>
+            <th scope="col" aria-sort={filters.sort === 'desc' ? 'descending' : filters.sort === 'asc' ? 'ascending' : undefined}>
+              <button type="button" className="sort-btn" data-testid="sort-time" onClick={() => update('sort', nextSort[filters.sort])}
+                aria-label={sortLabel + '. Change sort'}>
+                Time in status <Sorted size={14} aria-hidden />
+              </button>
+            </th>
+            <th scope="col">Outcome</th>
+            <th scope="col">Next step</th>
+            <th scope="col"><span className="sr-only">Details</span></th>
+          </tr></thead>
           <tbody>{pages[current].map(row => {
             const open = expanded.has(row.row)
             const id = 'candidate-details-' + row.row
+            const late = overdue(row, thresholds)
             return <Fragment key={row.row}>
               <tr data-testid="candidate-row" data-row={row.row} data-outcome={row.outcome}
-                data-priority={row.priority ?? ''}>
-                <td><span className="row-prefix">Row </span>{row.row}</td>
-                <th scope="row">{row.name || '—'}{!hits.has(row) && <small>Related row · outside filters</small>}</th>
-                <td>{row.job || '—'}</td>
-                <td>{row.manager ? <button className="link-btn" type="button"
-                  onClick={() => onManager(row.manager)}>{row.manager}</button> : '—'}</td>
-                <td className="candidate-status">{row.status || 'Missing status'}</td>
-                <td title={days(row.age)}><span className="age-number">{row.age ?? '—'}</span><span className="age-label">{row.age === null ? 'Days unknown' : days(row.age)}</span></td>
+                data-priority={row.priority ?? ''} data-section={row.section ?? ''}>
+                <th scope="row" className="candidate-who">
+                  <span className="candidate-name">{row.name || '—'}</span>
+                  <small><span className="row-id">Row {row.row}</span> · {row.job || 'No job'}</small>
+                  {!hits.has(row) && <small className="related">Related row · outside filters</small>}
+                </th>
+                <td className="candidate-state">
+                  <span className="candidate-status">{row.status || 'Missing status'}</span>
+                  <small>{row.manager ? <button className="link-btn" type="button"
+                    onClick={() => onManager(row.manager)}>{row.manager}</button> : 'No manager'}</small>
+                </td>
+                <td className="candidate-age" title={days(row.age)}>
+                  <span className="age-number">{row.age === null ? 'Days unknown' : days(row.age)}</span>
+                  {late && <small className="age-past" data-testid="days-past" title={days(late.wait) + ' allowed'}>
+                    {days(late.past)} past wait</small>}
+                </td>
                 <td>
                   <span className="candidate-outcome" data-outcome={row.outcome}>{outcomeLabels[row.outcome]}</span>
                   {row.outcome === 'held' && <div className="candidate-review">
                     {reviewReason(row)}
-                    {row.priority && <span>{priorities[row.priority]}</span>}
+                    {row.priority && <span>{PRIORITIES[row.priority]}</span>}
                   </div>}
                 </td>
+                <td className="candidate-next" data-testid="next-step">{nextStep(row, thresholds)}</td>
                 <td><button className="btn btn-ghost btn-icon" type="button" aria-expanded={open}
                   aria-controls={open ? id : undefined} aria-label={'Details for row ' + row.row}
                   data-testid="row-details" onClick={() => {
@@ -146,7 +258,7 @@ export function Candidates({ rows, initial, onManager }: Props) {
                     setExpanded(next)
                   }}><ChevronDown size={16} aria-hidden /></button></td>
               </tr>
-              {open && <tr id={id}><td colSpan={8}><Details row={row} /></td></tr>}
+              {open && <tr id={id}><td colSpan={6}><Details row={row} /></td></tr>}
             </Fragment>
           })}</tbody>
         </table>

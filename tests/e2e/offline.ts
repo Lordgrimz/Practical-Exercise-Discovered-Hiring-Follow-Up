@@ -47,6 +47,13 @@ export async function loadSample(page: Page) {
   await expect(page.getByTestId('manager').first()).toBeVisible()
 }
 
+/** Opens the candidate Filters disclosure if it is closed. */
+export async function openFilters(page: Page) {
+  const toggle = page.getByTestId('filters-toggle')
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+  await expect(page.getByTestId('filter-outcome')).toBeVisible()
+}
+
 export function content(locator: Locator) {
   return locator.evaluate(element => element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement
     ? element.value : (element as HTMLElement).innerText)

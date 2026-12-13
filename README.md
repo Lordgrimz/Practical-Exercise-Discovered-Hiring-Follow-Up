@@ -34,7 +34,21 @@ In the sample, Dana has two exclusions and Mike has six. The other ten have no m
 - **Medium** means the tool cannot decide safely. Check conflicting rows, dates, statuses and malformed records.
 - **Low** means a record needs a correction but is still within its waiting period.
 
-In **Candidates**, search by name, job, manager or row number (for example, `#45`). Filter by outcome, job, manager, status or priority. Expand **Details** to see the reason and next step. Choose a manager's name to open their draft. Switching tabs preserves your filters. **Clear filters** returns to all rows. The header is row 1. Blank lines count toward row numbers. A quoted line break inside a field stays in the same record. The data quality summary counts blank lines and empty records separately. A warning can apply to a row already counted.
+## Review candidates
+
+In **Candidates**, select an action above the table to see the matching applications. Select it again to return to the full list within your search, job, manager and status filters.
+
+- Check the call history for candidates who completed an assessment.
+- Check the calendar for candidates invited to interview.
+- Review applications that have spent more than seven days in the same status.
+
+These counts cover applications included in this week's emails. An application can appear in more than one action. The export cannot confirm whether a call or booking happened.
+
+Sort by time in status to see the longest waits first. The table also shows how far each qualifying application is past its configured wait. For example, Ivan Santos has spent four days in Assessment Completed in the November 30 sample. That puts him one day past the three-day wait.
+
+Search by name, job, manager or row number (for example, `#45`). Open **Filters** to narrow the table by outcome, job, manager, status or priority. Expand **Details** to see the reason and next step. Choose a manager's name to open their draft. Clear the filters to return to all rows.
+
+The header is row 1. Blank lines count toward row numbers. A quoted line break inside a field stays in the same record. The data quality summary counts blank lines and empty records separately. A warning can apply to a row already counted.
 
 Correct the source in Discovered and use **Replace file** with a fresh export. Replacing the file clears the previous results and copy progress, even if the replacement fails. A bad header, unreadable file or broken quotation marks can prevent a safe import. Follow the correction shown on screen.
 

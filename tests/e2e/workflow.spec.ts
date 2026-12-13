@@ -1,4 +1,4 @@
-import { test, expect, content, loadSample, date, sample, useTestClipboard, copyText, copyEmail, rendersHtml, csv, header } from './offline'
+import { test, expect, content, loadSample, date, sample, useTestClipboard, openFilters, copyText, copyEmail, rendersHtml, csv, header } from './offline'
 import expected from '../fixtures/sample-expected.json' with { type: 'json' }
 import type { Page } from '@playwright/test'
 
@@ -68,7 +68,10 @@ test('both messages can be copied immediately and include only the correct appli
   await page.getByTestId('held-link').click()
   const ids = () => page.getByTestId('candidate-row').evaluateAll(rows => rows.map(r => Number(r.getAttribute('data-row'))).sort((a,b) => a-b))
   expect(await ids()).toEqual(expected['Mike Torres'].held)
-  await page.getByTestId('filter-manager').selectOption('')
+  await expect(page.getByTestId('scope-manager')).toHaveText('Manager Mike Torres')
+  await page.getByTestId('scope-manager').click()
+  await expect(page.getByTestId('scope-manager')).toHaveCount(0)
+  await expect(page.getByTestId('scope-outcome')).toHaveText('Needs review')
   await expect(page.getByTestId('candidate-row')).toHaveCount(18)
   await page.getByTestId('managers-tab').click()
   await page.setViewportSize({width: 390, height: 844})
@@ -473,7 +476,9 @@ test('manager exclusions show a bounded preview and open the selected manager in
   await expect(preview.getByRole('listitem')).toContainText(/Held Blair.*Interview Requested.*Status Date is blank\./)
   await page.getByTestId('held-link').click()
   await expect(page.getByTestId('filter-manager')).toHaveValue('Blair')
-  await expect(page.getByTestId('outcome-held')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('filter-outcome')).toHaveValue('held')
+  await expect(page.getByTestId('scope-outcome')).toHaveText('Needs review')
+  await expect(page.getByTestId('filters-toggle')).toHaveAttribute('aria-expanded', 'false')
   const rows = page.getByTestId('candidate-row')
   await expect(rows).toHaveCount(1)
   await expect(rows.getByText('Interview Requested', { exact: true })).toBeVisible()
@@ -495,7 +500,7 @@ test('manager review shows conflicting owners together without inflating the own
   await expect(page.getByTestId('candidate-row').last()).toContainText('Mike')
   await page.getByTestId('row-details').last().click()
   await expect(page.locator('#candidate-details-3')).toContainText('Hiring Manager differs')
-  await page.getByTestId('filter-manager').selectOption('')
+  await page.getByTestId('scope-manager').click()
   await expect(page.getByTestId('candidate-row')).toHaveCount(3)
   await page.getByTestId('file').setInputFiles(csv(header+'\n,,,,,\n\n""\n'))
   await expect(page.getByText('2 empty records contained no values.')).toBeVisible()
@@ -510,6 +515,7 @@ test('overdue and unassigned filters explain the sample on a narrow screen', asy
   await page.getByTestId('urgent').click()
   const rows = page.getByTestId('candidate-row')
   await expect(rows).toHaveCount(5)
+  await openFilters(page)
   await page.getByTestId('filter-priority').selectOption('')
   await page.getByTestId('filter-manager').selectOption({label:'Unassigned'})
   await expect(rows).toHaveCount(10)

@@ -2,7 +2,7 @@ import { cpus, platform, release } from 'node:os'
 import { readFile } from 'node:fs/promises'
 import Papa from 'papaparse'
 import type { Locator, Page } from '@playwright/test'
-import { test, expect, copyEmail, copyText, rendersHtml, useTestClipboard, date, header } from './offline'
+import { test, expect, copyEmail, copyText, openFilters, rendersHtml, useTestClipboard, date, header } from './offline'
 
 async function spreadsheet(page: Page, filename: string, scope: Page | Locator = page) {
   const saving = page.waitForEvent('download')
@@ -125,7 +125,9 @@ test('10,000 rows across 100 managers support direct navigation and copy trackin
   await byId('urgent').click()
   await expect(byId('filter-priority')).toHaveValue('high')
   await expect(page.getByLabel('Candidate pages')).toContainText('198 rows')
-  await byId('outcome-included').click()
+  await openFilters(page)
+  await byId('filter-outcome').selectOption('included')
+  await expect(byId('filter-priority')).toHaveValue('')
   await byId('candidate-search').fill('#101')
   await expect(byId('candidate-row')).toHaveCount(1)
   await byId('candidate-row').getByText('Manager 099').click()

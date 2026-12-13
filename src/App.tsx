@@ -316,7 +316,7 @@ export default function App() {
               copied={copied} copyIssue={copyIssue} onCopy={copy} onShowHeld={showHeld} date={date} narrow={narrow}/>
           </section>
           {visited && <section hidden={view !== 'candidates'} aria-labelledby="candidates-tab">
-            <Candidates key={destination.revision} rows={report.rows} initial={destination} onManager={showManager}/>
+            <Candidates key={destination.revision} rows={report.rows} thresholds={preferences.thresholds} initial={destination} onManager={showManager}/>
           </section>}
           {t.empty > 0 && <p className="muted">{plural(t.empty, 'empty record')} contained no values.</p>}
           {report.blanks > 0 && <p className="muted">{plural(report.blanks, 'blank line')} skipped.</p>}
