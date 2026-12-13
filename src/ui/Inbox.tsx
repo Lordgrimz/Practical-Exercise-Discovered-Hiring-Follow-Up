@@ -1,6 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Copy, Inbox as InboxIcon, MailCheck, Search } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, ChevronRight, Copy, Inbox as InboxIcon, MailCheck, Search } from 'lucide-react'
 import type { ManagerDraft } from '../model'
+import { needsSpreadsheet } from '../drafts'
+import { Attachment } from './Attachment'
 import { formatDate, plural } from './format'
 
 import './Inbox.css'
@@ -15,7 +17,7 @@ export interface InboxProps {
   onSelect: (manager: string) => void
   copied: Copied
   copyIssue: CopyIssue
-  onCopy: (kind: CopyKind, draft: ManagerDraft, field: HTMLInputElement | HTMLTextAreaElement | null) => void
+  onCopy: (kind: CopyKind, draft: ManagerDraft, field: HTMLElement | null) => void
   onShowHeld: (manager: string) => void
   date: string
   narrow: boolean
@@ -39,42 +41,99 @@ function ProgressLabel({ draft, copied }: { draft: ManagerDraft; copied: Copied 
   return <span className="progress muted">Not copied</span>
 }
 
-function DraftPanel({ draft, copied, copyIssue, onCopy, onShowHeld, date }: Pick<InboxProps, 'copied' | 'copyIssue' | 'onCopy' | 'onShowHeld' | 'date'> & { draft: ManagerDraft }) {
+type DraftProps = Pick<InboxProps, 'copied' | 'copyIssue' | 'onCopy' | 'onShowHeld' | 'date'> & { draft: ManagerDraft }
+
+function ExcludedApplications({ draft, onShowHeld }: Pick<DraftProps, 'draft' | 'onShowHeld'>) {
+  const [expanded, setExpanded] = useState(false)
+  const previewLimit = 8
+  const remaining = draft.held.length - previewLimit
+
+  return <section className="draft-exclusions" aria-label="Excluded applications">
+    <div className="exclusion-actions">
+      <button type="button" className="exclusion-toggle" aria-expanded={expanded} aria-controls="excluded-preview"
+        onClick={() => setExpanded(!expanded)}>
+        <ChevronRight size={16} aria-hidden />
+        {draft.held.length.toLocaleString()} excluded
+      </button>
+      <button type="button" className="link-btn" data-testid="held-link" onClick={() => onShowHeld(draft.manager)}>
+        View in Candidates
+      </button>
+    </div>
+    <div id="excluded-preview" hidden={!expanded}>
+      {expanded && <>
+        <div className="exclusion-preview" role="region" aria-label="Excluded candidate preview" tabIndex={0}>
+          <ul role="list">
+            {draft.held.slice(0, previewLimit).map(row => <li key={row.row}>
+              <strong>{row.name || `Unnamed candidate (row ${row.row})`}</strong>
+              <span className="exclusion-status">{row.status || 'Missing status'}</span>
+              <p>{row.reason}</p>
+            </li>)}
+          </ul>
+        </div>
+        {remaining > 0 && <p className="exclusion-more">{remaining.toLocaleString()} more in Candidates</p>}
+      </>}
+    </div>
+  </section>
+}
+
+function DraftPanel({ onShowHeld, ...props }: DraftProps) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [viewing, setViewing] = useState(false)
+
+  useLayoutEffect(() => {
+    if (viewing) dialog.current?.showModal()
+  }, [viewing])
+
+  return (
+    <>
+      <DraftContent {...props} onView={() => setViewing(true)}>
+        {props.draft.held.length > 0 && <ExcludedApplications draft={props.draft} onShowHeld={onShowHeld} />}
+      </DraftContent>
+      <dialog ref={dialog} className="email-view" aria-labelledby="email-title" onClose={() => setViewing(false)}>
+        {viewing && <DraftContent {...props} onClose={() => dialog.current?.close()} />}
+      </dialog>
+    </>
+  )
+}
+
+function DraftContent({ draft, copied, copyIssue, onCopy, date, onView, onClose, children }: Omit<DraftProps, 'onShowHeld'> & {
+  onView?: () => void
+  onClose?: () => void
+  children?: ReactNode
+}) {
+  const id = onClose ? 'email' : 'draft'
+  const prefix = onClose ? 'view-' : ''
   const subjectRef = useRef<HTMLTextAreaElement>(null)
-  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const p = progress(draft, copied)
   const issue = copyIssue?.manager === draft.manager ? copyIssue.kind : null
   const hasDraft = draft.included.length > 0
 
-  const heldLink = draft.held.length > 0 && (
-    <button type="button" className="link-btn" data-testid="held-link" onClick={() => onShowHeld(draft.manager)}>
-      {draft.held.length} excluded
-    </button>
-  )
-
   return (
-    <article className="draft" aria-labelledby="draft-title">
+    <article className="draft" aria-labelledby={id + '-title'}>
       <header className="draft-head">
         <div className="draft-title">
-          <h3 id="draft-title">{draft.manager}</h3>
+          <h3 id={id + '-title'}>{draft.manager}</h3>
           <p className="draft-meta">
             {hasDraft ? `${plural(draft.included.length, 'application')} · ${formatDate(date)}` : 'No email this week'}
-            {heldLink && <> · {heldLink}</>}
           </p>
         </div>
         {hasDraft && (
           <div className="copy-actions">
-            <button type="button" className={p.subject ? 'btn btn-secondary copied' : 'btn btn-secondary'} data-testid="copy-subject" onClick={() => onCopy('subject', draft, subjectRef.current)}>
+            {onView && <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={onView}>View</button>}
+            {onClose && <button type="button" className="btn btn-secondary" autoFocus onClick={onClose}>Close</button>}
+            <button type="button" className={p.subject ? 'btn btn-secondary copied' : 'btn btn-secondary'} data-testid={prefix + 'copy-subject'} onClick={() => onCopy('subject', draft, subjectRef.current)}>
               {p.subject ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
               {p.subject ? 'Subject copied' : 'Copy subject'}
             </button>
-            <button type="button" className={p.body ? 'btn btn-primary copied' : 'btn btn-primary'} data-testid="copy-body" onClick={() => onCopy('body', draft, bodyRef.current)}>
+            <button type="button" className={p.body ? 'btn btn-primary copied' : 'btn btn-primary'} data-testid={prefix + 'copy-body'} onClick={() => onCopy('body', draft, bodyRef.current)}>
               {p.body ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
               {p.body ? 'Body copied' : 'Copy body'}
             </button>
           </div>
         )}
       </header>
+      {children}
       {issue && (
         <p className="copy-issue" role="alert">
           The browser blocked copying, so the {issue} is selected. Press Ctrl+C to copy it.
@@ -82,10 +141,13 @@ function DraftPanel({ draft, copied, copyIssue, onCopy, onShowHeld, date }: Pick
       )}
       {hasDraft ? (
         <div className="draft-fields">
-          <label className="field-label" htmlFor="draft-subject">Subject</label>
-          <textarea rows={1} id="draft-subject" ref={subjectRef} className="subject" data-testid="subject" readOnly value={draft.subject} />
-          <label className="sr-only" htmlFor="draft-body">Body</label>
-          <textarea id="draft-body" ref={bodyRef} className="body" data-testid="body" readOnly value={draft.body} spellCheck={false} />
+          {needsSpreadsheet(draft.included.length) && <Attachment draft={draft} date={date} />}
+          <label className="field-label" htmlFor={id + '-subject'}>Subject</label>
+          <textarea rows={1} id={id + '-subject'} ref={subjectRef} className="subject" data-testid={prefix + 'subject'} readOnly value={draft.subject} />
+          <span className="field-label" id={id + '-body-label'}>Body</span>
+          {/* draft.html escapes every CSV and template value, so it is safe to render. */}
+          <div id={id + '-body'} ref={bodyRef} className="body" data-testid={prefix + 'body'} role="document" tabIndex={0}
+            aria-labelledby={id + '-body-label'} dangerouslySetInnerHTML={{ __html: draft.html }} />
         </div>
       ) : (
         <div className="no-draft">
@@ -195,8 +257,11 @@ function ManagerList({ drafts, selected, onSelect, copied, narrow }: InboxProps)
                     data-manager={draft.manager} aria-current={active || undefined}
                     onClick={() => choose(draft.manager)}>
                     <strong>{draft.manager}</strong>
-                    <span className="manager-count" aria-label={plural(draft.included.length, 'application')}>
-                      {draft.included.length}
+                    <span className="manager-counts">
+                      <span>{draft.included.length.toLocaleString()} in email</span>
+                      <span className={draft.held.length > 0 ? 'has-exclusions' : undefined}>
+                        {draft.held.length.toLocaleString()} excluded
+                      </span>
                     </span>
                     <ProgressLabel draft={draft} copied={copied} />
                   </button>

@@ -25,6 +25,14 @@ interface Destination {
 }
 const initialDestination: Destination = {outcome: 'all', manager: '', priority: '', revision: 0}
 
+/** Fallback when the clipboard is blocked: select the text so Ctrl+C copies it, with formatting for a preview. */
+function selectField(field: HTMLElement | null) {
+  if (!field) return
+  field.focus()
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.select()
+  else getSelection()?.selectAllChildren(field)
+}
+
 export default function App() {
   const [initial] = useState(loadPreferences)
   const [preferences, setPreferences] = useState(initial.preferences)
@@ -155,22 +163,30 @@ export default function App() {
     clearRun()
   }
 
-  async function copy(kind: CopyKind, draft: ManagerDraft, field: HTMLInputElement | HTMLTextAreaElement | null) {
+  async function copy(kind: CopyKind, draft: ManagerDraft, field: HTMLElement | null) {
     const run = runToken.current
     const text = draft[kind]
     const stillCurrent = () =>
       run === runToken.current && draftsRef.current.find((d) => d.manager === draft.manager)?.[kind] === text
     try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
-      await navigator.clipboard.writeText(text)
+      const clipboard = navigator.clipboard
+      if (kind === 'body' && clipboard?.write && typeof ClipboardItem === 'function') {
+        // One item with both types: mail clients paste the formatting, plain editors the text.
+        await clipboard.write([new ClipboardItem({
+          'text/html': new Blob([draft.html], { type: 'text/html' }),
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+        })])
+      } else {
+        if (!clipboard?.writeText) throw new Error('Clipboard unavailable')
+        await clipboard.writeText(text)
+      }
       if (!stillCurrent()) return
       setCopied((c) => ({ ...c, [draft.manager]: { ...c[draft.manager], [kind]: text } }))
       setCopyIssue((issue) => (issue?.manager === draft.manager && issue.kind === kind ? null : issue))
       setAnnouncement(`${kind === 'subject' ? 'Subject' : 'Body'} copied for ${draft.manager}.`)
     } catch {
       if (!stillCurrent()) return
-      field?.focus()
-      field?.select()
+      selectField(field)
       setCopyIssue({ manager: draft.manager, kind })
       setAnnouncement('')
     }

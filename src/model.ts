@@ -44,5 +44,6 @@ export interface ManagerDraft {
   included: RecordRow[]
   held: RecordRow[]
   subject: string
-  body: string
+  body: string // plain text; also the copy-progress identity
+  html: string // the same email with inline styles, every value escaped
 }

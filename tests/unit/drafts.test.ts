@@ -33,6 +33,9 @@ function row(over: Partial<RecordRow>): RecordRow {
   }
 }
 
+/** Opening tags in order, so a test can prove no value created markup. */
+const openingTags = (html: string) => [...html.matchAll(/<([a-z0-9]+)[\s>]/gi)].map(m => m[1])
+
 describe('makeDrafts', () => {
   it('groups included rows by normalized manager and keeps the first-seen spelling', () => {
     const rows = [
@@ -69,8 +72,48 @@ describe('makeDrafts', () => {
     const [d] = makeDrafts(rows, '2026-11-30', template)
     expect(d.included.map(r => r.row)).toEqual([15, 42, 2, 8, 9])
     expect(d.body.indexOf('Follow-up needed')).toBeLessThan(d.body.indexOf('Please verify'))
-    const names = [15, 42, 2, 8, 9].map(n => d.body.indexOf('Candidate ' + n))
-    expect(names).toEqual([...names].sort((a, b) => a - b))
+    for (const body of [d.body, d.html]) {
+      const names = [15, 42, 2, 8, 9].map(n => body.indexOf('Candidate ' + n))
+      expect(names).toEqual([...names].sort((a, b) => a - b))
+    }
+  })
+
+  it('groups each section by status and action, oldest group first, and states each action once', () => {
+    const offer = { status: 'Offer Sent', action: 'Check for a reply.', section: 'Please verify' as const }
+    const scheduled = { status: 'Interview Scheduled', action: 'Check the date.', section: 'Please verify' as const }
+    const rows = [
+      row({ row: 3, age: 9, name: 'Offer A', ...offer }),
+      row({ row: 4, age: 30, name: 'Sched Oldest', ...scheduled }),
+      row({ row: 5, age: 12, name: 'Offer B', ...offer, status: '  offer   SENT ' }),
+      row({ row: 6, age: 8, name: 'Sched B', ...scheduled }),
+      row({ row: 7, age: 8, name: 'Offer C', ...offer }),
+    ]
+    const [d] = makeDrafts(rows, '2026-11-30', template)
+    expect(d.included.map(r => r.name)).toEqual(['Sched Oldest', 'Sched B', 'Offer B', 'Offer A', 'Offer C'])
+    expect(d.body).toContain([
+      'Please verify (5)',
+      '',
+      'Interview Scheduled',
+      'Check the date.',
+      '- Sched Oldest · Office Assistant · 30 days in status',
+      '- Sched B · Office Assistant · 8 days in status',
+      '',
+      'offer   SENT',
+      'Check for a reply.',
+      '- Offer B · Office Assistant · 12 days in status',
+      '- Offer A · Office Assistant · 9 days in status',
+      '- Offer C · Office Assistant · 8 days in status',
+    ].join('\n'))
+    expect(d.body.match(/Check for a reply\./g)).toHaveLength(1)
+    expect(d.html.match(/<h3 /g)).toHaveLength(2)
+    expect(d.html.match(/<li /g)).toHaveLength(5)
+    expect(d.html.match(/Check for a reply\./g)).toHaveLength(1)
+  })
+
+  it('splits a status into separate groups when its action differs', () => {
+    const rows = [row({ age: 9, action: 'Call.' }), row({ age: 8, action: 'Email.' })]
+    const [d] = makeDrafts(rows, '2026-11-30', template)
+    expect(d.html.match(/<h3 [^>]*>Offer Sent<\/h3>/g)).toHaveLength(2)
   })
 
   it('renders the body: greeting, introduction, sections, entries and sign-off', () => {
@@ -93,27 +136,68 @@ describe('makeDrafts', () => {
       '',
       'Please check these applications.',
       '',
-      'These applications passed their waiting periods. The CSV shows no later status.',
+      'Please review these 2 applications. The export shows no newer status.',
       '',
       'Follow-up needed (1)',
       '',
-      'Omar Patel · Office Assistant',
-      'Assessment Completed · 11 days. Check for prior contact. Call if needed.',
+      'Assessment Completed',
+      'Check for prior contact. Call if needed.',
+      '- Omar Patel · Office Assistant · 11 days in status',
       '',
       'Please verify (1)',
       '',
-      'Kai Lopez · Office Assistant',
-      'Interview Scheduled · 1 day. Check the date. Record the outcome if past.',
+      'Interview Scheduled',
+      'Check the date. Record the outcome if past.',
+      '- Kai Lopez · Office Assistant · 1 day in status',
       '',
       'Thank you.',
     ].join('\n'))
+    const tags = [...d.html.matchAll(/<(\w+)[^>]*>([^<]*)/g)].map(([, tag, text]) => tag + ':' + text).filter(t => !t.endsWith(':'))
+    expect(tags).toEqual([
+      'p:Hi Dana Wu,',
+      'p:Please check these applications.',
+      'p:Please review these ',
+      'strong:2 applications',
+      'h2:Follow-up needed (1)',
+      'h3:Assessment Completed',
+      'p:Check for prior contact. Call if needed.',
+      'strong:Omar Patel',
+      'h2:Please verify (1)',
+      'h3:Interview Scheduled',
+      'p:Check the date. Record the outcome if past.',
+      'strong:Kai Lopez',
+      'p:Thank you.',
+    ])
+    expect(d.html).toContain('<strong>Omar Patel</strong> · Office Assistant · 11 days in status</li>')
+  })
+
+  it('styles the HTML body inline at 16px with no classes or style blocks', () => {
+    const [d] = makeDrafts([row({})], '2026-11-30', template)
+    expect(d.html.startsWith('<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;')).toBe(true)
+    expect(d.html).not.toMatch(/class=|<style|<script|<link/)
+    for (const tag of d.html.match(/<(?!\/|br>|strong>)[^>]+>/g)!) expect(tag).toMatch(/ style="[^"]+"/)
+  })
+
+  it('uses a singular lead for one application', () => {
+    const [d] = makeDrafts([row({})], '2026-11-30', template)
+    expect(d.body).toContain('\n\nPlease review this application. The export shows no newer status.\n\n')
+  })
+
+  it('keeps line breaks in multi-line wording as paragraphs and breaks', () => {
+    const t = { ...template, introduction: 'Line one\r\nline two\n\nSecond para', signoff: 'Thanks,\nAlex' }
+    const [d] = makeDrafts([row({})], '2026-11-30', t)
+    expect(d.body).toContain('Line one\nline two\n\nSecond para')
+    expect(d.html).toContain('>Line one<br>line two</p><p style="margin:0 0 16px;">Second para</p>')
+    expect(d.html).toContain('>Thanks,<br>Alex</p></div>')
   })
 
   it('skips empty sections and blank introduction or sign-off', () => {
     const [d] = makeDrafts([row({ section: 'Please verify' })], '2026-11-30', { ...template, introduction: '  ', signoff: '' })
     expect(d.body).not.toContain('Follow-up needed')
-    expect(d.body.startsWith('Hi Dana Wu,\n\nThese applications passed their waiting periods. The CSV shows no later status.\n\nPlease verify (1)\n\n')).toBe(true)
-    expect(d.body.endsWith('Check for a reply.')).toBe(true)
+    expect(d.body.startsWith('Hi Dana Wu,\n\nPlease review this application. The export shows no newer status.\n\nPlease verify (1)\n\n')).toBe(true)
+    expect(d.body.endsWith('- Candidate ' + d.included[0].row + ' · Office Assistant · 10 days in status')).toBe(true)
+    expect(d.html).not.toContain('Follow-up needed')
+    expect(d.html.match(/<p /g)).toHaveLength(3)
   })
 
   it('keeps each status, elapsed time and assigned action in the default draft', () => {
@@ -124,16 +208,20 @@ describe('makeDrafts', () => {
     expect(draft.body).toContain('Follow-up needed (3)')
     expect(draft.body).toContain('Please verify (3)')
     for (const r of rows) {
-      expect(draft.body).toContain(`${r.name} · ${r.job}\n${r.status} · ${r.age} days. ${r.action}\n`)
+      expect(draft.body).toContain(`${r.status}\n${r.action}\n- ${r.name} · ${r.job} · ${r.age} days in status\n`)
+      expect(draft.html).toContain(`<strong>${r.name}</strong> · ${r.job} · ${r.age} days in status`)
     }
   })
 
-  it('renders a single section larger than the function argument limit', () => {
+  it('summarizes a huge section and keeps every row for the attachment', () => {
     const rows = Array<RecordRow>(150_000).fill(row({ name: 'First' }))
     rows[rows.length - 1] = row({ name: 'Last' })
     const [draft] = makeDrafts(rows, '2026-11-30', DEFAULTS.template)
-    expect(draft.body).toContain('Please verify (150000)\n\nFirst · Office Assistant')
-    expect(draft.body).toContain('Last · Office Assistant')
+    expect(draft.body).toContain('Please verify (150,000)\n\n- Offer Sent (150,000) · Check for a reply.')
+    expect(draft.body).not.toMatch(/First|Last/)
+    expect(draft.html.match(/<li /g)).toHaveLength(1)
+    expect(draft.included.at(-1)?.name).toBe('Last')
+    expect(draft.included).toHaveLength(150_000)
   })
 
   it('omits addresses, scores, warnings and held rows from copied text', () => {
@@ -143,7 +231,7 @@ describe('makeDrafts', () => {
     ]
     const [d] = makeDrafts(rows, '2026-11-30', template)
     for (const s of ['secret@example.com', '97', 'WARNTEXT', 'Held Person', 'HELDREASON']) {
-      expect(d.body + d.subject).not.toContain(s)
+      expect(d.body + d.subject + d.html).not.toContain(s)
     }
     expect(d.held.map(r => r.name)).toEqual(['Held Person'])
   })
@@ -160,11 +248,12 @@ describe('makeDrafts', () => {
     expect(mike.held.map(r => r.row)).toEqual([20, 21])
     expect(mike.subject).toBe('')
     expect(mike.body).toBe('')
+    expect(mike.html).toBe('')
   })
 
   it('keeps known managers with only below-threshold or closed rows as no-draft entries', () => {
     const drafts = makeDrafts([row({ manager: 'Ann Bo', outcome: 'below', section: undefined })], '2026-11-30', template)
-    expect(drafts).toEqual([{ manager: 'Ann Bo', included: [], held: [], subject: '', body: '' }])
+    expect(drafts).toEqual([{ manager: 'Ann Bo', included: [], held: [], subject: '', body: '', html: '' }])
   })
 
   it('never creates an ownerless manager or counts malformed or empty rows', () => {
@@ -183,7 +272,23 @@ describe('makeDrafts', () => {
     const [d] = makeDrafts(rows, '2026-11-30', t)
     expect(d.subject).toBe('$& <i> — A $& <b>Lee</b> · 1 application · November 30, 2026')
     expect(d.body.startsWith('$1 A $& <b>Lee</b>,\n')).toBe(true)
-    expect(d.body).toContain("<script>x</script> · $1 $' $`")
+    expect(d.body).toContain("- <script>x</script> · $1 $' $`")
+  })
+
+  it('escapes every CSV and template value in the HTML body', () => {
+    const rows = [row({
+      manager: 'A & <b>Lee</b>', name: '<img src=x onerror=alert(1)>', job: '"Q" & \'A\'',
+      status: '<i>Offer</i>', action: '</p><script>alert(2)</script>', age: 1,
+    })]
+    const t = { ...template, greeting: '<a href="javascript:x">Hi</a>', introduction: '<style>*{}</style>', signoff: '&amp;' }
+    const [d] = makeDrafts(rows, '2026-11-30', t)
+    expect(openingTags(d.html)).toEqual(['div', 'p', 'p', 'p', 'h2', 'h3', 'p', 'ul', 'li', 'strong', 'p'])
+    expect(d.html).toContain('&lt;a href=&quot;javascript:x&quot;&gt;Hi&lt;/a&gt; A &amp; &lt;b&gt;Lee&lt;/b&gt;,')
+    expect(d.html).toContain('<strong>&lt;img src=x onerror=alert(1)&gt;</strong> · &quot;Q&quot; &amp; &#39;A&#39; · 1 day in status')
+    expect(d.html).toContain('>&lt;i&gt;Offer&lt;/i&gt;</h3>')
+    expect(d.html).toContain('>&lt;/p&gt;&lt;script&gt;alert(2)&lt;/script&gt;</p>')
+    expect(d.html).toContain('>&lt;style&gt;*{}&lt;/style&gt;</p>')
+    expect(d.html).toContain('>&amp;amp;</p>')
   })
 
   it('does not mutate its inputs and is deterministic', () => {

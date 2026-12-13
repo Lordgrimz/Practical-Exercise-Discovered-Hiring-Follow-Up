@@ -20,10 +20,7 @@ type Props = {
 }
 const defaults = { outcome: 'all' as Outcome, search: '', job: '', manager: '', priority: '', status: '' }
 
-function summary(row: RecordRow) {
-  if (row.outcome === 'included') return 'In email'
-  if (row.outcome === 'duplicate') return 'Duplicate'
-  if (row.outcome !== 'held') return outcomes[row.outcome]
+function reviewReason(row: RecordRow) {
   if (row.malformed) return 'Malformed row'
   if (row.conflict) return 'Conflict'
   if (!row.date.trim()) return 'Missing date'
@@ -34,12 +31,14 @@ function summary(row: RecordRow) {
   if (!row.name) return 'Missing name'
   if (!row.email) return 'Missing email'
   if (!row.job) return 'Missing job'
-  return 'Needs review'
+  return null
 }
+
+const outcomeLabels = { ...outcomes, included: 'In email', duplicate: 'Duplicate' }
 
 function Details({ row }: { row: RecordRow }) {
   return <div className="candidate-detail">
-    <strong>{outcomes[row.outcome]}</strong>
+    <span className="candidate-outcome" data-outcome={row.outcome}>{outcomeLabels[row.outcome]}</span>
     <p>{row.reason}</p>
     {row.warnings.filter(w => !row.reason.includes(w)).map((w, i) => <p key={i}>{w}</p>)}
     {row.action && <p><strong>{row.outcome === 'held' ? 'How to fix' : 'Next step'}</strong> {row.action}</p>}
@@ -129,9 +128,15 @@ export function Candidates({ rows, initial, onManager }: Props) {
                 <td>{row.job || '—'}</td>
                 <td>{row.manager ? <button className="link-btn" type="button"
                   onClick={() => onManager(row.manager)}>{row.manager}</button> : '—'}</td>
-                <td>{row.status || '—'}</td>
+                <td className="candidate-status">{row.status || 'Missing status'}</td>
                 <td title={days(row.age)}><span className="age-number">{row.age ?? '—'}</span><span className="age-label">{row.age === null ? 'Days unknown' : days(row.age)}</span></td>
-                <td>{summary(row)}{row.priority && <small>{priorities[row.priority]}</small>}</td>
+                <td>
+                  <span className="candidate-outcome" data-outcome={row.outcome}>{outcomeLabels[row.outcome]}</span>
+                  {row.outcome === 'held' && <div className="candidate-review">
+                    {reviewReason(row)}
+                    {row.priority && <span>{priorities[row.priority]}</span>}
+                  </div>}
+                </td>
                 <td><button className="btn btn-ghost btn-icon" type="button" aria-expanded={open}
                   aria-controls={open ? id : undefined} aria-label={'Details for row ' + row.row}
                   data-testid="row-details" onClick={() => {

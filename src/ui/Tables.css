@@ -79,9 +79,30 @@
 .candidate-scroll tbody tr:hover { background: #fafaff; }
 .candidate-scroll tbody th { font-weight: 600; }
 .candidate-scroll tbody td { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.candidate-scroll tbody .candidate-status { color: var(--text); font-weight: 650; }
+.candidate-outcome {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.candidate-outcome[data-outcome=included] { background: var(--green-bg); color: #205f44; }
+.candidate-outcome[data-outcome=held] { background: var(--amber-bg); color: var(--amber); }
+.candidate-outcome[data-outcome=below] { background: var(--accent-soft); color: var(--accent); }
+.candidate-review {
+  display: flex;
+  flex-direction: column;
+  gap: 2px 8px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.candidate-scroll [data-priority=high] .candidate-review span { color: var(--amber); font-weight: 650; }
 .candidate-scroll .link-btn { text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .candidate-scroll small { display: block; color: var(--text-2); font-size: 12px; }
-.candidate-scroll [data-priority=high] small { color: #905400; font-weight: 650; }
 .candidate-scroll [aria-expanded=true] svg { transform: rotate(180deg); }
 .candidate-detail {
   max-width: min(80ch, 80vw);
@@ -122,9 +143,9 @@
   .candidate-scroll td:nth-child(4) { grid-area: 2 / 2; }
   .candidate-scroll td:nth-child(5) { grid-area: 3 / 1; }
   .candidate-scroll td:nth-child(6) { grid-area: 3 / 2; }
-  .candidate-scroll td:nth-child(7) { grid-area: 4 / 1 / auto / 4; font-weight: 600; }
+  .candidate-scroll td:nth-child(7) { grid-area: 4 / 1 / auto / 4; }
   .candidate-scroll td:nth-child(8) { grid-area: 1 / 3 / 3; }
-  .candidate-scroll td:nth-child(7) small { display: inline; margin-left: 10px; }
+  .candidate-review { flex-direction: row; flex-wrap: wrap; }
   .candidate-scroll .age-number { display: none; }
   .row-prefix, .age-label { display: inline; }
 }

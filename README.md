@@ -19,7 +19,16 @@ Export the applications you want checked, including older open applications if a
 
 **You can copy the prepared emails immediately.** In **Managers**, search by name or use **Change manager** in a narrow window. **Remaining** shows drafts with at least one field left to copy. **Copied** shows drafts where both fields have been copied.
 
-Choose **18 excluded** to see all held records in the sample, or **5 overdue without a manager** for the most urgent ones. The count beside a manager opens just their exclusions. If two records disagree about the manager, both appear together for context. The manager's held count includes only rows naming that manager. A manager with no qualifying applications has no message to copy.
+Each manager gets a draft based on their own qualifying applications.
+
+- **1 to 25 applications** appear in the email, grouped by status.
+- **26 or more applications** produce a short email with counts and actions. **Preview CSV** shows the first three rows. Choose **Download CSV** in the inbox or **View** and attach the downloaded file to that manager’s email yourself. **Copied** only tracks the subject and body.
+
+The spreadsheet includes candidate name, job, status, days in status and next action. It omits email addresses, assessment scores and excluded records. Check the manager and reporting date in the filename before sending. If you change the date, file or waiting periods, download a fresh copy. Downloaded files stay on your device after you close the page.
+
+In **Managers**, each name shows how many applications qualified and how many were excluded. Select a manager and expand the excluded count to see up to eight records and why they were held. **View in Candidates** opens the full filtered list. Excluded records stay out of the email and CSV.
+
+In the sample, Dana has two exclusions and Mike has six. The other ten have no manager. Choose **18 excluded** above the inbox to see them all, or **5 overdue without a manager** for the most urgent ones. If two records disagree about the manager, both appear together in Candidates for context. Each manager's count includes only rows naming that manager.
 
 - **High** means the wait has passed but information such as the hiring manager is missing.
 - **Medium** means the tool cannot decide safely. Check conflicting rows, dates, statuses and malformed records.
@@ -43,7 +52,7 @@ Status Date is assumed to be the day the application entered its recorded status
 | Offer Sent | 7 days | Verify any response and whether follow-up is due. |
 | Rejected | Closed | Exclude from email. Conflicting open and closed records require review. |
 
-The first three statuses appear under **Follow-up needed**. The last three active statuses appear under **Please verify**. Each section starts with the longest wait. The CSV cannot prove whether someone called, booked an appointment or missed a deadline.
+The first three statuses appear under **Follow-up needed**. The last three active statuses appear under **Please verify**. Each section groups applications by status, with the longest wait first within each group. The suggested action appears once above the names, jobs and days in that status. The CSV cannot prove whether someone called, booked an appointment or missed a deadline.
 
 Use **Settings** to change the six waits and shared subject prefix, greeting, introduction and sign-off. Choose **Apply changes** to update the report. The app fills in names, counts, dates and application details. Make any one-off edits in your email app. Changing the date clears copy progress. Changes to a message clear progress for the affected text.
 
@@ -63,7 +72,7 @@ Candidate Name,Email,Job Title,Hiring Manager,Status,Status Date
 
 ## Why this format
 
-A single HTML file works without a company login or a mail integration. Plain text works across email apps and lets the office manager verify the recipient before sending. The trade-off is a manual copy and paste for each subject and body.
+A single HTML file works without a company login or a mail integration. Use **View** to read the full draft. **Copy body** provides headings, lists and bold candidate names for email editors that accept formatted text. Plain-text editors receive the same information in grouped lists. Check the recipient and pasted message in your email app before sending.
 
 ## Project and verification
 
@@ -81,4 +90,4 @@ npm run test:e2e
 npm run test:large
 ```
 
-The build copies the single-file output to the root and verifies identical bytes. Rebuild before running browser tests after a source change. The browser tests open an isolated copy with networking disabled. The native paste test uses Chromium's clipboard permissions and a separate plain-text field. Two large tests generate 10,000 fictional rows each, with two managers and 100 managers respectively.
+The build copies the single-file output to the root and verifies identical bytes. Rebuild before running browser tests after a source change. The browser tests open an isolated copy with networking disabled. The native paste test uses separate plain-text and rich-text fields. Large-file tests check the 25 to 26 transition and the downloaded spreadsheets with 10,000 fictional rows across two managers and 100 managers.

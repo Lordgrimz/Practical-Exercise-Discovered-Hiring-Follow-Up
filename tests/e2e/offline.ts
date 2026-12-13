@@ -52,26 +52,53 @@ export function content(locator: Locator) {
     ? element.value : (element as HTMLElement).innerText)
 }
 
+/** Replaces the clipboard. Copies dispatch a 'copied' event with the plain text and keep the HTML in window.copiedHtml. */
 export async function useTestClipboard(page: Page, fail = false) {
   await page.addInitScript(deny => {
+    const done = (text: string, html: string) => {
+      Object.assign(window, { copiedHtml: html })
+      document.dispatchEvent(new CustomEvent('copied', {detail:text}))
+    }
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
         writeText: async (text: string) => {
           if (deny) throw new DOMException('Clipboard permission denied', 'NotAllowedError')
-          document.dispatchEvent(new CustomEvent('copied', {detail:text}))
+          done(text, '')
+        },
+        write: async (items: ClipboardItem[]) => {
+          if (deny) throw new DOMException('Clipboard permission denied', 'NotAllowedError')
+          if (items.length !== 1) throw new Error('Expected one clipboard item')
+          const read = async (type: string) => items[0].types.includes(type) ? (await items[0].getType(type)).text() : ''
+          done(await read('text/plain'), await read('text/html'))
         },
       },
     })
   }, fail)
 }
 
-export async function copyText(page: Page, field: 'subject' | 'body') {
+export async function copyText(page: Page, field: 'subject' | 'body', testId = 'copy-' + field) {
   const copied = page.evaluate(() => new Promise<string>(resolve => {
     document.addEventListener('copied', e => resolve((e as CustomEvent<string>).detail), { once:true })
   }))
-  await page.getByTestId('copy-' + field).click()
+  await page.getByTestId(testId).click()
   return copied
+}
+
+/** Copies the body and returns both clipboard types. */
+export async function copyEmail(page: Page, testId = 'copy-body') {
+  const plain = await copyText(page, 'body', testId)
+  const html = await page.evaluate(() => (window as unknown as { copiedHtml: string }).copiedHtml)
+  return { plain, html }
+}
+
+/** True when the element renders exactly this HTML, after the browser normalizes both. */
+export function rendersHtml(locator: Locator, html: string) {
+  return locator.evaluate((element, html) => {
+    const parsed = document.createElement('template')
+    parsed.innerHTML = html
+    return html !== '' && parsed.innerHTML === element.innerHTML
+  }, html)
 }
 
 export const header = 'Candidate Name,Email,Job Title,Hiring Manager,Status,Status Date'

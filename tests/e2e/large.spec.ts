@@ -1,7 +1,52 @@
 import { cpus, platform, release } from 'node:os'
-import { test, expect, content, copyText, useTestClipboard, date, header } from './offline'
+import { readFile } from 'node:fs/promises'
+import Papa from 'papaparse'
+import type { Locator, Page } from '@playwright/test'
+import { test, expect, copyEmail, copyText, rendersHtml, useTestClipboard, date, header } from './offline'
 
-test('10,000 applications stay accessible to the last row and the last copied entry', async ({ openApp, page, browser }) => {
+async function spreadsheet(page: Page, filename: string, scope: Page | Locator = page) {
+  const saving = page.waitForEvent('download')
+  await scope.getByRole('button', {name:'Download CSV'}).click()
+  const file = await saving
+  expect(file.suggestedFilename()).toBe(filename)
+  const csv = await readFile(await file.path(), 'utf8')
+  const parsed = Papa.parse<string[]>(csv)
+  expect(parsed.errors).toEqual([])
+  expect(parsed.data.shift()).toEqual(['Candidate','Job','Status','Days in status','Next action'])
+  return parsed.data
+}
+
+test('the 26th qualifying application switches to a summary and a safe manager CSV', async ({ openApp, page }) => {
+  await useTestClipboard(page)
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  const rows = Array.from({length:25}, (_,i) => `Applicant ${i},a${i}@example.com,Sales,Dana Wu,New candidate,2026-11-11`)
+  rows.push('Held,,Sales,Dana Wu,New candidate,2026-11-01', 'Other,x@example.com,Sales,Mike,New candidate,2026-11-01',
+    '"=1+1",test@example.com,"Café, Lead",Dana Wu,Offer Sent,2026-11-23')
+  await page.getByTestId('file').setInputFiles({name:'boundary.csv',mimeType:'text/csv',buffer:Buffer.from([header,...rows].join('\n'))})
+  const body = page.getByTestId('body')
+  await expect(body.locator('li')).toHaveCount(25)
+  await expect(page.getByText('Download CSV')).toHaveCount(0)
+  await page.getByTestId('date').fill('2026-12-01')
+  await expect(body).toContainText('26 applications in the attached spreadsheet')
+  await expect(body).toContainText('New candidate (25)')
+  await expect(body).toContainText('Offer Sent (1)')
+  await page.setViewportSize({width:390,height:844})
+  await page.getByRole('button',{name:'View',exact:true}).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByText(/Preview CSV/).click()
+  await expect(modal.locator('tbody tr')).toHaveCount(3)
+  const data = await spreadsheet(page,'Dana-Wu-2026-12-01.csv',modal)
+  expect(data).toHaveLength(26)
+  expect(data.at(-1)).toEqual(["'=1+1",'Café, Lead','Offer Sent','8','Check for a reply and whether follow-up is due.'])
+  expect(data.flat().join(' ')).not.toMatch(/@example|Held|Other/)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('date').fill(date)
+  await expect(page.getByText('Download CSV')).toHaveCount(0)
+  await expect(body.locator('li')).toHaveCount(25)
+})
+
+test('10,000 applications stay accessible to the last row and the last downloaded entry', async ({ openApp, page, browser }) => {
   test.setTimeout(60_000)
   await useTestClipboard(page)
   await openApp()
@@ -21,11 +66,14 @@ test('10,000 applications stay accessible to the last row and the last copied en
   await expect(managers).toHaveCount(2)
   for (const index of [0, 1]) {
     if (index) await managers.nth(index).click()
-    const copied = await copyText(page, 'body')
-    expect(copied).toBe(await content(page.getByTestId('body')))
-    const ids = [...copied.matchAll(/^Applicant (\d+) · Technician$/gm)].map(match => Number(match[1]))
+    const {plain,html} = await copyEmail(page)
+    expect(await rendersHtml(page.getByTestId('body'),html)).toBe(true)
+    expect(plain).toContain('New candidate (4,900)')
+    expect(plain + html).not.toContain('Applicant ')
+    const data = await spreadsheet(page,(index ? 'Blair' : 'Avery') + '-' + date + '.csv')
+    const ids = data.map(([name])=>Number(name.replace('Applicant ','')))
     expect(ids).toEqual(Array.from({length: 4900}, (_, i) => i * 2 + index))
-    expect(copied.match(/Review the application and record the next step\./g)).toHaveLength(4900)
+    expect(data.every(r => r[3] === '29' && r[4] === 'Review the application and record the next step.')).toBe(true)
   }
   await page.getByTestId('review-toggle').click()
   const reviewPages = page.getByRole('navigation', {name: /Candidate pages/})
@@ -65,8 +113,10 @@ test('10,000 rows across 100 managers support direct navigation and copy trackin
   await byId('manager-search').fill('087')
   await byId('manager-search').press('Enter')
   expect(await copyText(page,'subject')).toContain('Manager 087')
-  const body = await copyText(page,'body')
-  expect(body).toContain('Applicant 87 · Plumber')
+  const {plain,html} = await copyEmail(page)
+  expect(plain).toContain('attached spreadsheet')
+  const data = await spreadsheet(page,'Manager-087-' + date + '.csv')
+  expect(data.some(([name,job]) => name === 'Applicant 87' && job === 'Plumber')).toBe(true)
   await byId('manager-search').clear()
   await page.getByRole('button',{name:'Copied',exact:true}).click()
   await expect(byId('manager')).toHaveCount(1)
@@ -88,6 +138,6 @@ test('10,000 rows across 100 managers support direct navigation and copy trackin
   await byId('manager-search').fill('087')
   await byId('manager-search').press('Enter')
   await expect(byId('copy-body')).toContainText('Body copied')
-  await expect(byId('body')).toHaveValue(body)
+  expect(await rendersHtml(byId('body'),html)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

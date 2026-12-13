@@ -1,4 +1,4 @@
-import { test, expect, content, loadSample, date, sample, useTestClipboard, copyText, csv, header } from './offline'
+import { test, expect, content, loadSample, date, sample, useTestClipboard, copyText, copyEmail, rendersHtml, csv, header } from './offline'
 import expected from '../fixtures/sample-expected.json' with { type: 'json' }
 import type { Page } from '@playwright/test'
 
@@ -13,9 +13,35 @@ const manager = (page: Page, name: string) => page.getByTestId('manager').filter
 const field = (page: Page, status: string) => page.locator(`[data-testid="threshold"][data-status="${status}"]`)
 
 const entries = {
-  'Dana Wu': ['Omar Patel', 'Ivan Santos', 'Kai Lopez', 'Pia Patel', 'Ana Kim', 'Nia Brown', 'Sam Santos', 'Dev Garcia', 'Carla Garcia', 'Tara Lee', 'Ana Patel'],
-  'Mike Torres': ['Kai Brown', 'Rosa Lopez', 'Lena Lee', 'Hana Lee'],
+  'Dana Wu': ['Omar Patel', 'Ivan Santos', 'Kai Lopez', 'Sam Santos', 'Ana Patel', 'Pia Patel', 'Dev Garcia', 'Carla Garcia', 'Ana Kim', 'Nia Brown', 'Tara Lee'],
+  'Mike Torres': ['Kai Brown', 'Lena Lee', 'Rosa Lopez', 'Hana Lee'],
 }
+
+test('View shows the selected email and shares copy progress with the inbox', async ({ openApp, page }) => {
+  await useTestClipboard(page)
+  await openApp()
+  await loadSample(page)
+  const view = page.getByRole('button', { name: 'View', exact: true })
+  await view.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAccessibleName('Dana Wu')
+  await expect(dialog.getByLabel('Subject')).toHaveValue(await content(page.getByTestId('subject')))
+  const {html} = await copyEmail(page, 'view-copy-body')
+  expect(await rendersHtml(dialog.getByLabel('Body'), html)).toBe(true)
+  expect(await rendersHtml(page.getByTestId('body'), html)).toBe(true)
+  await expect(dialog.getByRole('button', { name: 'Body copied' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(view).toBeFocused()
+  await expect(page.getByTestId('copy-body')).toHaveText('Body copied')
+  await manager(page, 'Mike Torres').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await view.click()
+  await expect(dialog).toHaveAccessibleName('Mike Torres')
+  expect(await content(dialog.getByLabel('Body'))).toBe(await content(page.getByTestId('body')))
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeHidden()
+})
 
 test('both messages can be copied immediately and include only the correct applications', async ({ openApp, page }) => {
   await useTestClipboard(page)
@@ -28,15 +54,16 @@ test('both messages can be copied immediately and include only the correct appli
     const subject = await copyText(page, 'subject')
     expect(subject).toBe(await content(page.getByTestId('subject')))
     expect(subject).toContain(`${name} · ${entries[name].length} applications · November 30, 2026`)
-    const body = await copyText(page, 'body')
-    expect(body).toBe(await content(page.getByTestId('body')))
+    const {plain:body, html} = await copyEmail(page)
+    expect(await rendersHtml(page.getByTestId('body'), html)).toBe(true)
     expect(body).toContain('Follow-up needed')
     expect(body).not.toMatch(/@example|held for review|Tara Reyes|Carla Nguyen|Hana Nguyen/)
-    const names = [...body.matchAll(/^(.+?) · .+\n[^\n]+ · \d+ days?\./gm)].map(match => match[1])
+    const names = [...body.matchAll(/^- (.+?) · .+ · \d+ days? in status$/gm)].map(match => match[1])
     expect(names).toEqual(entries[name])
-    expect(body.split('Please verify')[0].match(/ · \d+ days?\./g)).toHaveLength(expected[name].followUp.length)
-    expect(body.split('Please verify')[1].match(/ · \d+ days?\./g)).toHaveLength(expected[name].verify.length)
-    await expect(page.getByTestId('held-link')).toContainText(String(expected[name].held.length))
+    expect(body.split('Please verify')[0].match(/ · \d+ days? in status/g)).toHaveLength(expected[name].followUp.length)
+    expect(body.split('Please verify')[1].match(/ · \d+ days? in status/g)).toHaveLength(expected[name].verify.length)
+    await expect(page.getByRole('region', { name: 'Excluded applications', exact: true })
+      .getByRole('button', { name: `${expected[name].held.length} excluded`, exact: true })).toBeVisible()
   }
   await page.getByTestId('held-link').click()
   const ids = () => page.getByTestId('candidate-row').evaluateAll(rows => rows.map(r => Number(r.getAttribute('data-row'))).sort((a,b) => a-b))
@@ -59,7 +86,7 @@ for (const [timezoneId, today] of [['America/New_York','2026-11-29'], ['Pacific/
       await expect(page.getByTestId('date')).toHaveValue(today)
       await loadSample(page)
       expect(await content(page.getByTestId('subject'))).toContain('November 30, 2026')
-      expect(await content(page.getByTestId('body'))).toContain('Assessment Completed · 4 days.')
+      expect(await content(page.getByTestId('body'))).toContain('Ivan Santos · Office Assistant · 4 days in status')
     })
   })
 }
@@ -175,10 +202,12 @@ test('missing storage and denied clipboard leave the preview usable', async ({ p
   expect(body).toContain('Hello Dana Wu')
   await page.getByTestId('copy-body').click()
   await expect(manager(page,'Dana Wu')).toContainText('Not copied')
-  await expect.poll(() => page.evaluate(() => {
-    const el = document.activeElement
-    return el instanceof HTMLTextAreaElement ? el.value.slice(el.selectionStart, el.selectionEnd) : String(window.getSelection())
-  })).toBe(body)
+  const preview = page.getByTestId('body')
+  await expect(preview).toBeFocused()
+  expect(await preview.evaluate(el => {
+    const selection = getSelection()
+    return selection?.rangeCount === 1 && selection.getRangeAt(0).cloneContents().textContent === el.textContent
+  })).toBe(true)
 })
 
 test('an invalid replacement never leaves previous drafts accessible', async ({ openApp, page }) => {
@@ -242,7 +271,7 @@ test('failed writes warn and retain settings in the running page', async ({ open
   await page.getByTestId('greeting').fill('Welcome')
   await page.getByTestId('apply').click()
   await expect(page.getByText(/may not persist/).first()).toBeVisible()
-  await expect(page.getByTestId('body')).toHaveValue(/^Welcome Dana Wu/)
+  await expect(page.getByTestId('body')).toHaveText(/^Welcome Dana Wu/)
   await page.reload()
   await wording(page)
   await expect(page.getByTestId('greeting')).toHaveValue('Hi')
@@ -288,20 +317,29 @@ test('native clipboard pastes both messages into a separate local text field', a
   await expect(page.getByText(/5 overdue without a manager/)).toBeVisible()
   console.log('Offline open through sample results (automated): ' + Math.round(performance.now()-started) + ' ms')
   const editor = await context.newPage()
-  await editor.setContent('<textarea aria-label="Plain text"></textarea>')
+  await editor.setContent('<textarea aria-label="Plain text"></textarea><div contenteditable="true"></div>')
   for (const name of ['Dana Wu','Mike Torres']) {
     await page.bringToFront()
     await manager(page,name).click()
     for (const kind of ['subject','body']) {
       const preview = page.getByTestId(kind)
-      await expect(preview).toHaveAttribute('readonly','')
+      if (kind === 'subject') await expect(preview).toHaveAttribute('readonly','')
       const expectedText = await content(preview)
       await page.getByTestId('copy-'+kind).click()
       await expect(page.getByTestId('copy-'+kind)).toContainText(/copied/i)
       await editor.bringToFront()
       await editor.locator('textarea').fill('')
       await editor.locator('textarea').press('Control+v')
-      await expect(editor.locator('textarea')).toHaveValue(expectedText)
+      if (kind === 'subject') await expect(editor.locator('textarea')).toHaveValue(expectedText)
+      else {
+        const pasted = await editor.locator('textarea').inputValue()
+        expect(pasted.replace(/^- /gm, '').replace(/\s+/g,' ')).toBe(expectedText.replace(/\s+/g,' '))
+        const rich = editor.locator('div[contenteditable]')
+        await rich.fill('')
+        await rich.press('Control+v')
+        await expect(rich.locator('li strong')).toHaveText(entries[name as keyof typeof entries])
+        await expect(rich.locator('h2')).toHaveCount(2)
+      }
       await page.bringToFront()
     }
   }
@@ -324,7 +362,7 @@ test('a clean week with nothing due has no copy buttons, and malformed rows disp
     await expect(page.locator('#candidate-details-' + row)).toContainText(text)
   }
   await page.getByTestId('managers-tab').click()
-  await expect(page.getByTestId('body')).not.toHaveValue(/Ivy Jones|Jo King|<script>/)
+  await expect(page.getByTestId('body')).not.toHaveText(/Ivy Jones|Jo King|<script>/)
 })
 
 test('each wait changes only its status, and each wording field changes only its own text', async ({openApp,page}) => {
@@ -344,7 +382,7 @@ test('each wait changes only its status, and each wording field changes only its
     const included = await content(body)
     statuses.forEach((other,i) => expect(included.includes('Applicant ' + i + ' · Tech')).toBe(other !== status))
     await restore(page)
-    await expect(body).toHaveValue(original)
+    expect(await content(body)).toBe(original)
   }
   for (const label of ['Subject prefix','Greeting','Introduction','Sign-off']) {
     await wording(page)
@@ -359,7 +397,7 @@ test('each wait changes only its status, and each wording field changes only its
     } else {
       expect(updated).toContain(text)
       expect(head).toBe(subject)
-      expect(updated.match(/ · \d+ days?\./g)).toHaveLength(6)
+      expect(updated.match(/ · \d+ days? in status/g)).toHaveLength(6)
     }
     await restore(page)
   }
@@ -393,6 +431,56 @@ test('slow file reads cannot replace a newer import, and reader failure clears t
 })
 
 
+test('manager exclusions show a bounded preview and open the selected manager in Candidates', async ({ openApp, page }) => {
+  await useTestClipboard(page)
+  await openApp()
+  await page.getByTestId('date').fill(date)
+  const held = Array.from({ length: 9 }, (_, i) => `Held Avery ${i},held${i}@example.com,Tech,Avery,Offer Sent,`)
+  await page.getByTestId('file').setInputFiles(csv([header,
+    'Included Avery,included@example.com,Tech,Avery,Offer Sent,2026-11-01',
+    ...held,
+    'Held Blair,blair@example.com,Tech,Blair,Interview Requested,',
+  ].join('\n')))
+
+  await expect(manager(page, 'Avery')).toContainText(/1 in email\s*9 excluded/)
+  await expect(manager(page, 'Blair')).toContainText(/0 in email\s*1 excluded/)
+  const exclusions = page.getByRole('region', { name: 'Excluded applications', exact: true })
+  const toggle = exclusions.getByRole('button', { name: '9 excluded', exact: true })
+  const preview = exclusions.getByRole('region', { name: 'Excluded candidate preview' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(preview.getByRole('listitem')).toHaveCount(8)
+  await expect(preview.getByRole('listitem').first()).toContainText(/Held Avery 0.*Offer Sent.*Status Date is blank\./)
+  await expect(exclusions.getByText('1 more in Candidates')).toBeVisible()
+
+  const { plain, html } = await copyEmail(page)
+  expect(plain).toContain('Included Avery')
+  expect(plain + html).not.toMatch(/Held Avery|Status Date is blank/)
+  await page.getByRole('button', { name: 'View', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Included Avery')
+  await expect(dialog).not.toContainText(/excluded|Held Avery|Status Date is blank/)
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId('manager-picker').click()
+  await expect(manager(page, 'Avery')).toContainText(/1 in email\s*9 excluded/)
+  await expect(manager(page, 'Blair')).toContainText(/0 in email\s*1 excluded/)
+  await manager(page, 'Blair').click()
+  await expect(page.getByTestId('copy-body')).toHaveCount(0)
+  await exclusions.getByRole('button', { name: '1 excluded', exact: true }).click()
+  await expect(preview.getByRole('listitem')).toContainText(/Held Blair.*Interview Requested.*Status Date is blank\./)
+  await page.getByTestId('held-link').click()
+  await expect(page.getByTestId('filter-manager')).toHaveValue('Blair')
+  await expect(page.getByTestId('outcome-held')).toHaveAttribute('aria-pressed', 'true')
+  const rows = page.getByTestId('candidate-row')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.getByText('Interview Requested', { exact: true })).toBeVisible()
+  await expect(rows.getByText('Needs review', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
 test('manager review shows conflicting owners together without inflating the owner count', async ({page,openApp}) => {
   await openApp()
   await page.getByTestId('date').fill(date)
@@ -401,7 +489,7 @@ test('manager review shows conflicting owners together without inflating the own
     'Sam,s@example.com,Tech,Mike,Offer Sent,2026-11-01',
     'Joe,j@example.com,Tech,Mike,Offer Sent,',
   ].join('\n')))
-  await expect(page.getByTestId('held-link')).toContainText('1 excluded')
+  await expect(manager(page, 'Dana')).toContainText('1 excluded')
   await page.getByTestId('held-link').click()
   await expect(page.getByTestId('candidate-row')).toHaveCount(2)
   await expect(page.getByTestId('candidate-row').last()).toContainText('Mike')
