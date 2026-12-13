@@ -1,0 +1,19 @@
+﻿ Candidate  Name ,EMAIL,Job Title,Hiring Manager,Status,Status Date,Assessment Score
+"Lopez, Ana",ana@example.com,Office Assistant,Dana Wu,Offer Sent,2026-11-10,80
+  Ben   Ortiz ,BEN@Example.com ,  office assistant , dana  wu ,  offer sent ,11/12/2026,
+
+"Cara ""CJ""
+Diaz",cara@example.com,Plumber,Mike Torres,Interview Scheduled,2026-11-01,70
+<b>Dee</b>,dee@example.com,Plumber,Mike Torres,<script>alert(1)</script>,2026-11-20,
+,,,,,,
+Eve Fox,eve@example.com,Plumber,Mike Torres,New candidate,2026-02-30,
+Finn Gray,finn@example.com,Plumber,Mike Torres,New candidate,2026-12-05,
+Gus Hill,,Electrician,,Rejected,,
+Hal Ives,hal@example.com,Electrician,,Assessment Completed,2026-11-20
+Ivy Jones,ivy@example.com,Electrician,Mike Torres,Offer Sent,2026-11-20,90,EXTRA
+Jo King,jo@example.com,Electrician,Mike Torres,Offer Sent,2026-11-29,75,,
+Kim Lee,kim@example.com,Electrician,Mike Torres,Offer
+Lu Moss,lu@example.com,Electrician,Mike Torres,Pending review,1 Nov 2026,
+Max Nash,max@example.com,,Mike Torres,Send Assessment,Nov 1 2026,
+Ned Owen,ned@example.com,Plumber,Mike Torres,Interview Requested,1 november 2026,
+

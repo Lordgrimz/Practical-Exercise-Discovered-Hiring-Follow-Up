@@ -1,0 +1,33 @@
+{
+  "name": "discovered-weekly-follow-up",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test-zones.mjs",
+    "build": "vite build && node scripts/package.mjs",
+    "test:e2e": "playwright test tests/e2e/workflow.spec.ts",
+    "test:large": "playwright test tests/e2e/large.spec.ts"
+  },
+  "dependencies": {
+    "lucide-react": "1.91.0",
+    "papaparse": "^5.5.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "^24",
+    "@types/papaparse": "^5",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.9.3",
+    "vite": "^7",
+    "vite-plugin-singlefile": "^2.3.0",
+    "vitest": "^4"
+  }
+}

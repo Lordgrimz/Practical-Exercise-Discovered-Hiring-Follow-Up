@@ -1,0 +1,17 @@
+Candidate Name,Email,Job Title,Hiring Manager,Status,Status Date,Assessment Score
+Ana Bell,ana@example.com,Plumber,Mike Torres,Offer Sent,2026-11-10,80
+ ana bell ,ANA@example.com,PLUMBER,mike torres,offer sent,11/10/2026,95
+Bo Chan,bo@example.com,Plumber,Mike Torres,Rejected,2026-11-01,
+Bo Chan,bo@example.com,Plumber,Mike Torres,Rejected,2026-11-03,
+Cy Dunn,cy@example.com,Plumber,Mike Torres,Offer Sent,2026-11-01,
+Cy Dunn,cy@example.com,Plumber,Mike Torres,Rejected,2026-11-05,
+Di Egan,di@example.com,Plumber,Mike Torres,Interview Scheduled,2026-11-01,
+Di Egan,di@example.com,Electrician,Dana Wu,Interview Scheduled,2026-11-01,
+Di Egan,di@example.com,Plumber,Mike Torres,Interview Scheduled,2026-11-01,
+Ed Ford,ed@example.com,Plumber,Mike Torres,New candidate,2026-11-01,
+Ed Ford,ed@example.com,Plumber,Dana Wu,New candidate,2026-11-01,
+Ed Ford,ed@example.com,Plumber,Mike Torres,New candidate,2026-11-01,
+Fay Gill,fay@example.com,Plumber,Mike Torres,Send Assessment,2026-11-01,
+Fay Gill,other@example.com,Plumber,Mike Torres,Send Assessment,2026-11-01,
+Gil Hart,,Plumber,Mike Torres,Offer Sent,2026-11-01,
+Gil Hart,,Plumber,Mike Torres,Offer Sent,2026-11-01,

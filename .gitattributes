@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.csv -text
+instructions.txt -text
+*.png binary
+*.html -text
