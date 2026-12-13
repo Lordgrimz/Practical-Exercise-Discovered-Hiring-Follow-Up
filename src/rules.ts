@@ -8,12 +8,12 @@ export interface StatusRule {
 }
 
 export const STATUS_RULES: readonly StatusRule[] = [
-  { status: 'Assessment Completed', wait: 3, section: 'Follow-up needed', action: 'Check whether anyone has made contact. If needed, call to discuss next steps.' },
-  { status: 'Interview Requested', wait: 3, section: 'Follow-up needed', action: 'Check for a booking. If none exists, resend the invitation or call.' },
+  { status: 'Assessment Completed', wait: 3, section: 'Follow-up needed', action: 'Check for prior contact. Call if needed.' },
+  { status: 'Interview Requested', wait: 3, section: 'Follow-up needed', action: 'Check for a booking. If none, resend the invite or call.' },
   { status: 'New candidate', wait: 7, section: 'Follow-up needed', action: 'Review the application and record the next step.' },
-  { status: 'Send Assessment', wait: 7, section: 'Please verify', action: 'Check whether the invitation went out. Send it only if still pending.' },
-  { status: 'Interview Scheduled', wait: 7, section: 'Please verify', action: 'Check the interview date. If it has passed, record the outcome.' },
-  { status: 'Offer Sent', wait: 7, section: 'Please verify', action: 'Check whether a response has come in and whether follow-up is due.' },
+  { status: 'Send Assessment', wait: 7, section: 'Please verify', action: 'Check whether the invite went out. Send only if pending.' },
+  { status: 'Interview Scheduled', wait: 7, section: 'Please verify', action: 'Check the interview date. Record the outcome if it has passed.' },
+  { status: 'Offer Sent', wait: 7, section: 'Please verify', action: 'Check for a reply and whether follow-up is due.' },
 ]
 
 export const DEFAULT_THRESHOLDS: Thresholds = Object.fromEntries(

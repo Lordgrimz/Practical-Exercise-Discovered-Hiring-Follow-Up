@@ -1,195 +1,150 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronsRight, ChevronsLeft } from 'lucide-react'
+import { Fragment, memo, useMemo, useState } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import type { RecordRow } from '../model'
-import { days } from './format'
-import { paginate } from './paging'
+import { normalizeText, ruleFor } from '../rules'
+import { days, plural } from './format'
+import { candidatePages } from './paging'
+import './Tables.css'
 
-const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const
-const PRIORITY_LABEL = { high: 'High', medium: 'Medium', low: 'Low' } as const
-
-const OUTCOME_LABEL: Record<RecordRow['outcome'], string> = {
-  included: 'In email',
-  held: 'Held for review',
-  below: 'Within waiting period',
-  closed: 'Closed',
-  duplicate: 'Extra copy',
-  empty: 'Empty record',
+const outcomes = {
+  all: 'All', included: 'In emails', held: 'Needs review', below: 'Waiting',
+  closed: 'Closed', duplicate: 'Duplicates', empty: 'Empty',
 }
-
-export function outcomeLabel(row: RecordRow): string {
-  if (row.outcome === 'held' && row.priority) return `Held · ${PRIORITY_LABEL[row.priority]}`
-  return OUTCOME_LABEL[row.outcome]
+const priorities = { high: 'High · Overdue', medium: 'Medium · Check data', low: 'Low · Within wait' }
+const fields = ['job', 'manager', 'status'] as const
+type Outcome = keyof typeof outcomes
+type Props = {
+  rows: RecordRow[]
+  initial: { outcome: 'all' | 'held'; manager: string; priority: '' | 'high' }
+  onManager: (name: string) => void
 }
+const defaults = { outcome: 'all' as Outcome, search: '', job: '', manager: '', priority: '', status: '' }
 
-function Cell({ value }: { value: string }) {
-  return value.trim() ? <>{value}</> : <span className="missing">Missing</span>
-}
-
-function Pager({
-  page, pages, total, onPage, testId, label,
-}: {
-  page: number; pages: number; total: number; onPage: (p: number) => void; testId: string; label: string
-}) {
-  if (pages <= 1) return <p className="pager-note">{total === 1 ? '1 row' : `${total} rows`}</p>
-  return (
-    <nav className="pager" aria-label={`${label} pages`}>
-      <span className="pager-note" aria-live="polite">Page {page + 1} of {pages} · {total} rows</span>
-      <div className="pager-buttons">
-        <button type="button" className="btn btn-ghost btn-icon" onClick={() => onPage(0)} disabled={page === 0} aria-label="First page">
-          <ChevronsLeft size={16} aria-hidden />
-        </button>
-        <button type="button" className="btn btn-ghost btn-icon" onClick={() => onPage(page - 1)} disabled={page === 0} aria-label="Previous page">
-          <ChevronLeft size={16} aria-hidden />
-        </button>
-        <button type="button" className="btn btn-ghost btn-icon" data-testid={testId} onClick={() => onPage(page + 1)} disabled={page >= pages - 1} aria-label="Next page">
-          <ChevronRight size={16} aria-hidden />
-        </button>
-        <button type="button" className="btn btn-ghost btn-icon" onClick={() => onPage(pages - 1)} disabled={page >= pages - 1} aria-label="Last page">
-          <ChevronsRight size={16} aria-hidden />
-        </button>
-      </div>
-    </nav>
-  )
-}
-
-function usePaged(rows: RecordRow[]) {
-  const pages = useMemo(() => paginate(rows), [rows])
-  const [page, setPage] = useState(0)
-  const current = Math.min(page, Math.max(0, pages.length - 1))
-  return { pages, current, rows: pages[current] ?? [], setPage }
-}
-
-export function Disclosure({
-  open, onToggle, testId, title, meta, controls, children,
-}: {
-  open: boolean; onToggle: () => void; testId: string; title: string; meta: ReactNode; controls: string; children: ReactNode
-}) {
-  return (
-    <section className="disclosure">
-      <h3 className="disclosure-heading">
-        <button type="button" className="disclosure-toggle" data-testid={testId} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-          <ChevronDown size={16} aria-hidden className={open ? 'chev open' : 'chev'} />
-          <span>{title}</span>
-          <span className="disclosure-meta">{meta}</span>
-        </button>
-      </h3>
-      {open && <div id={controls} className="disclosure-body">{children}</div>}
-    </section>
-  )
+function summary(row: RecordRow) {
+  if (row.outcome === 'included') return 'In email'
+  if (row.outcome === 'duplicate') return 'Duplicate'
+  if (row.outcome !== 'held') return outcomes[row.outcome]
+  if (row.malformed) return 'Malformed row'
+  if (row.conflict) return 'Conflict'
+  if (!row.date.trim()) return 'Missing date'
+  if (!row.manager) return 'No manager'
+  if (!row.status) return 'Missing status'
+  if (!ruleFor(row.status)) return 'Unknown status'
+  if (row.age === null) return 'Invalid date'
+  if (!row.name) return 'Missing name'
+  if (!row.email) return 'Missing email'
+  if (!row.job) return 'Missing job'
+  return 'Needs review'
 }
 
 function Details({ row }: { row: RecordRow }) {
-  return <>
-    {row.reason}
-    {row.malformed && <div className="sub">Original fields · {JSON.stringify(row.raw)}</div>}
-    {!row.malformed && row.warnings.filter(w => !row.reason.includes(w)).map(w => <div key={w} className="sub">{w}</div>)}
-  </>
+  return <div className="candidate-detail">
+    <strong>{outcomes[row.outcome]}</strong>
+    <p>{row.reason}</p>
+    {row.warnings.filter(w => !row.reason.includes(w)).map((w, i) => <p key={i}>{w}</p>)}
+    {row.action && <p><strong>{row.outcome === 'held' ? 'How to fix' : 'Next step'}</strong> {row.action}</p>}
+    <p>CSV row {row.row}{row.email && ' · ' + row.email}
+      {row.date.trim() && ' · Status date ' + row.date}
+      {row.section && ' · ' + row.section}</p>
+    {row.malformed && <p>Original fields <code>{JSON.stringify(row.raw)}</code></p>}
+  </div>
 }
 
-export function sortHeld(rows: RecordRow[]): RecordRow[] {
-  const anchor = new Map<string, number>()
-  for (const r of rows) if (r.conflict) anchor.set(r.conflict, Math.min(anchor.get(r.conflict) ?? r.row, r.row))
-  return [...rows].sort((a, b) =>
-    PRIORITY_ORDER[a.priority ?? 'medium'] - PRIORITY_ORDER[b.priority ?? 'medium']
-    || a.job.trim().toLowerCase().localeCompare(b.job.trim().toLowerCase())
-    || (a.conflict ? anchor.get(a.conflict)! : a.row) - (b.conflict ? anchor.get(b.conflict)! : b.row)
-    || a.row - b.row)
-}
+const Options = memo(function Options({ values }: { values: string[] }) {
+  return <>{values.map(value => <option key={value} value={value}>{value}</option>)}</>
+})
 
-export function ReviewTable({ rows }: { rows: RecordRow[] }) {
-  const sorted = useMemo(() => sortHeld(rows), [rows])
-  const paged = usePaged(sorted)
-  let lastPriority: string | undefined
-  return (
-    <>
-      <div className="table-wrap" role="region" aria-label="Held records" tabIndex={0}>
-        <table className="table">
-          <thead>
-            <tr>
-              <th scope="col">Row</th>
-              <th scope="col">Candidate</th>
-              <th scope="col">Job</th>
-              <th scope="col">Manager</th>
-              <th scope="col">Status</th>
-              <th scope="col">Days</th>
-              <th scope="col">Reason and correction</th>
-            </tr>
-          </thead>
-          <tbody>
-            {paged.rows.map((row) => {
-              const priority = row.priority ?? 'medium'
-              const header = priority !== lastPriority
-              lastPriority = priority
-              return [
-                header && (
-                  <tr key={`h-${priority}-${row.row}`} className="group-row">
-                    <th scope="colgroup" colSpan={7}>
-                      <span className={`badge badge-${priority}`}>{PRIORITY_LABEL[priority]} priority</span>
-                    </th>
-                  </tr>
-                ),
-                <tr key={row.row} data-testid="review-row" data-row={row.row} className={row.conflict ? 'conflict-row' : undefined}>
-                  <td className="num">{row.row}</td>
-                  {row.malformed ? <td colSpan={5}>Fields cannot be matched safely</td> : <>
-                    <td><Cell value={row.name} /></td>
-                    <td><Cell value={row.job} /></td>
-                    <td><Cell value={row.manager} /></td>
-                    <td><Cell value={row.status} />{row.date.trim() && <div className="sub">{row.date}</div>}</td>
-                    <td className="nowrap">{days(row.age)}</td>
-                  </>}
-                  <td className="reason">
-                    <Details row={row} />
-                    {row.action && <div className="sub">{row.action}</div>}
-                  </td>
-                </tr>,
-              ]
-            })}
-          </tbody>
-        </table>
-      </div>
-      <Pager page={paged.current} pages={paged.pages.length} total={sorted.length} onPage={paged.setPage} testId="review-next" label="Held records" />
-    </>
-  )
-}
-
-export function OutcomesTable({ rows }: { rows: RecordRow[] }) {
-  const sorted = useMemo(() => [...rows].sort((a, b) => a.row - b.row), [rows])
-  const paged = usePaged(sorted)
-  return (
-    <>
-      <div className="table-wrap" role="region" aria-label="All rows by outcome" tabIndex={0}>
-        <table className="table">
-          <thead>
-            <tr>
-              <th scope="col">Row</th>
-              <th scope="col">Candidate</th>
-              <th scope="col">Job</th>
-              <th scope="col">Manager</th>
-              <th scope="col">Status</th>
-              <th scope="col">Days</th>
-              <th scope="col">Outcome</th>
-              <th scope="col">Reason</th>
-            </tr>
-          </thead>
-          <tbody>
-            {paged.rows.map((row) => (
-              <tr key={row.row} data-testid="outcome-row" data-row={row.row}>
-                <td className="num">{row.row}</td>
-                <td>{row.name}</td>
-                <td>{row.job}</td>
-                <td>{row.manager}</td>
-                <td>{row.status}</td>
-                <td className="nowrap">{row.outcome === 'empty' ? '' : days(row.age)}</td>
-                <td className="nowrap"><span className={`outcome outcome-${row.outcome}`}>{outcomeLabel(row)}</span></td>
-                <td className="reason">
-                  <Details row={row} />
-                </td>
+export function Candidates({ rows, initial, onManager }: Props) {
+  const [filters, setFilters] = useState<typeof defaults>({ ...defaults, ...initial })
+  const [page, setPage] = useState(0)
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  function update(changes: Partial<typeof defaults>) {
+    setFilters({ ...filters, ...changes })
+    setPage(0)
+  }
+  const unassigned = '\0'
+  const options = useMemo(() => fields.map(field => ({
+    field, values: [...new Set(rows.map(row => row[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+  })), [rows])
+  const { pages, hits, related } = useMemo(() => {
+    const query = normalizeText(filters.search)
+    return candidatePages(rows, row =>
+      (filters.outcome === 'all' || filters.outcome === row.outcome)
+      && (!filters.priority || filters.priority === row.priority)
+      && fields.every(field => !filters[field] || (filters[field] === unassigned ? !row[field] : filters[field] === row[field]))
+      && (!query || String(row.row) === query.replace(/^(row\s*|#)/, '')
+        || [row.name, row.email, row.job, row.manager].some(value => normalizeText(value).includes(query))))
+  }, [rows, filters])
+  const current = Math.min(page, Math.max(0, pages.length - 1))
+  return <section className="candidates" aria-label="Candidates">
+    <div className="candidate-outcomes" role="group" aria-label="Outcome">
+      {(Object.keys(outcomes) as Outcome[]).filter(key => key !== 'empty' || rows.some(row => row.outcome === 'empty')).map(outcome =>
+        <button key={outcome} type="button" aria-pressed={filters.outcome === outcome}
+          data-testid={'outcome-' + outcome} onClick={() => update({ outcome, priority: outcome === 'held' ? filters.priority : '' })}>{outcomes[outcome]}</button>)}
+    </div>
+    <div className="candidate-filters">
+      <input type="search" data-testid="candidate-search" aria-label="Search candidates, jobs, managers or row numbers"
+        placeholder="Candidate, job, manager or row" value={filters.search}
+        onChange={e => update({ search: e.target.value })} />
+      {options.map(({ field, values }) =>
+        <select key={field} data-testid={'filter-' + field} aria-label={field[0].toUpperCase() + field.slice(1)}
+          value={filters[field]} onChange={e => update({ [field]: e.target.value })}>
+          <option value="">{field === 'status' ? 'All statuses' : 'All ' + field + 's'}</option>
+          {field === 'manager' && <option value={unassigned}>Unassigned</option>}
+          <Options values={values} />
+        </select>)}
+      <select data-testid="filter-priority" aria-label="Priority" value={filters.priority}
+        onChange={e => update({ priority: e.target.value, outcome: e.target.value ? 'held' : filters.outcome })}>
+        <option value="">All priorities</option>
+        {Object.entries(priorities).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+      <button type="button" className="link-btn" data-testid="clear-filters" onClick={() => update(defaults)}>Clear filters</button>
+    </div>
+    <nav className="candidate-pages" aria-label="Candidate pages">
+      <span aria-live="polite">{plural(hits.size, 'row')}{related > 0 && ' + ' + related + ' related'}
+        {pages.length > 1 && ' · Page ' + (current + 1) + ' of ' + pages.length}</span>
+      {pages.length > 1 && <div>
+        {([
+          ['First page', 0, ChevronsLeft], ['Previous page', current - 1, ChevronLeft],
+          ['Next page', current + 1, ChevronRight], ['Last page', pages.length - 1, ChevronsRight],
+        ] as const).map(([label, target, Icon]) =>
+          <button key={label} type="button" className="btn btn-ghost btn-icon" aria-label={label}
+            disabled={target === current || target < 0 || target >= pages.length}
+            onClick={() => setPage(target)}><Icon size={17} aria-hidden /></button>)}
+      </div>}
+    </nav>
+    {!hits.size ? <p>No candidates match these filters.</p> :
+      <div className="candidate-scroll" role="region" aria-label="Candidate results" tabIndex={0}>
+        <table>
+          <thead><tr>{['Row', 'Candidate', 'Job', 'Manager', 'Status', 'Days', 'Outcome', 'Details'].map(label =>
+            <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody>{pages[current].map(row => {
+            const open = expanded.has(row.row)
+            const id = 'candidate-details-' + row.row
+            return <Fragment key={row.row}>
+              <tr data-testid="candidate-row" data-row={row.row} data-outcome={row.outcome}
+                data-priority={row.priority ?? ''}>
+                <td><span className="row-prefix">Row </span>{row.row}</td>
+                <th scope="row">{row.name || '—'}{!hits.has(row) && <small>Related row · outside filters</small>}</th>
+                <td>{row.job || '—'}</td>
+                <td>{row.manager ? <button className="link-btn" type="button"
+                  onClick={() => onManager(row.manager)}>{row.manager}</button> : '—'}</td>
+                <td>{row.status || '—'}</td>
+                <td title={days(row.age)}><span className="age-number">{row.age ?? '—'}</span><span className="age-label">{row.age === null ? 'Days unknown' : days(row.age)}</span></td>
+                <td>{summary(row)}{row.priority && <small>{priorities[row.priority]}</small>}</td>
+                <td><button className="btn btn-ghost btn-icon" type="button" aria-expanded={open}
+                  aria-controls={open ? id : undefined} aria-label={'Details for row ' + row.row}
+                  data-testid="row-details" onClick={() => {
+                    const next = new Set(expanded)
+                    if (open) next.delete(row.row)
+                    else next.add(row.row)
+                    setExpanded(next)
+                  }}><ChevronDown size={16} aria-hidden /></button></td>
               </tr>
-            ))}
-          </tbody>
+              {open && <tr id={id}><td colSpan={8}><Details row={row} /></td></tr>}
+            </Fragment>
+          })}</tbody>
         </table>
-      </div>
-      <Pager page={paged.current} pages={paged.pages.length} total={sorted.length} onPage={paged.setPage} testId="outcomes-next" label="Outcomes" />
-    </>
-  )
+      </div>}
+  </section>
 }

@@ -34,6 +34,7 @@ function custom(): Preferences {
 describe('DEFAULTS', () => {
   it('uses the rules thresholds and a working template', () => {
     expect(DEFAULTS.thresholds).toEqual(DEFAULT_THRESHOLDS)
+    expect(DEFAULTS.template).toEqual({ subject: 'Follow-up', greeting: 'Hi', introduction: '', signoff: 'Thanks.' })
     expect(validatePreferences(DEFAULTS)).toBe('')
   })
 })
@@ -87,6 +88,21 @@ describe('validatePreferences', () => {
 })
 
 describe('storage', () => {
+  it('updates the previous built-in template only when all fields are unchanged', () => {
+    const previous = {
+      subject: 'Applications to check',
+      greeting: 'Hi',
+      introduction: 'These applications have passed their waiting periods. Please check each one and take the suggested next step.',
+      signoff: 'Thank you.',
+    }
+    const { thresholds } = custom()
+    store.data.set(KEY, JSON.stringify({ version: 1, thresholds, template: previous }))
+    expect(loadPreferences().preferences).toEqual({ thresholds, template: DEFAULTS.template })
+    const edited = { ...previous, greeting: 'Hello' }
+    store.data.set(KEY, JSON.stringify({ version: 1, thresholds, template: edited }))
+    expect(loadPreferences().preferences).toEqual({ thresholds, template: edited })
+  })
+
   it('returns defaults without warning when nothing is saved', () => {
     expect(loadPreferences()).toEqual({ preferences: DEFAULTS, warning: '' })
   })

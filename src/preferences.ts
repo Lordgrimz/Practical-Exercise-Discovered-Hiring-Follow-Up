@@ -15,12 +15,19 @@ const INVALID_SAVED = 'Saved preferences could not be read, so the built-in defa
 export const DEFAULTS: Preferences = Object.freeze({
   thresholds: Object.freeze({ ...DEFAULT_THRESHOLDS }),
   template: Object.freeze({
-    subject: 'Applications to check',
+    subject: 'Follow-up',
     greeting: 'Hi',
-    introduction: 'These applications have passed their waiting periods. Please check each one and take the suggested next step.',
-    signoff: 'Thank you.',
+    introduction: '',
+    signoff: 'Thanks.',
   }),
 }) as Preferences
+
+const previousTemplate: Template = {
+  subject: 'Applications to check',
+  greeting: 'Hi',
+  introduction: 'These applications have passed their waiting periods. Please check each one and take the suggested next step.',
+  signoff: 'Thank you.',
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -91,7 +98,13 @@ export function loadPreferences(): { preferences: Preferences; warning: string }
     const saved: unknown = JSON.parse(raw)
     if (isRecord(saved) && saved.version === VERSION) {
       const { version: _, ...rest } = saved
-      if (!validatePreferences(rest)) return { preferences: pick(rest as unknown as Preferences), warning: '' }
+      if (!validatePreferences(rest)) {
+        const preferences = pick(rest as unknown as Preferences)
+        if (TEMPLATE_FIELDS.every(field => preferences.template[field] === previousTemplate[field])) {
+          preferences.template = { ...DEFAULTS.template }
+        }
+        return { preferences, warning: '' }
+      }
     }
   } catch {
     // fall through to defaults

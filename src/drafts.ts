@@ -1,5 +1,5 @@
 import { formatLabel, parseIso } from './dates'
-import { normalizeText } from './rules'
+import { days, normalizeText } from './rules'
 import type { ManagerDraft, RecordRow, Template } from './model'
 
 const SECTIONS = ['Follow-up needed', 'Please verify'] as const
@@ -23,18 +23,19 @@ const entryOrder = (a: RecordRow, b: RecordRow) =>
 function entry(row: RecordRow): string {
   return [
     row.name + ' · ' + row.job,
-    'Status: ' + row.status + ' · ' + plural(row.age ?? 0, 'day') + ' in status',
-    'Reason: ' + row.reason,
-    'Next action: ' + row.action,
+    row.status + ' · ' + days(row.age ?? 0) + '. ' + row.action,
   ].join('\n')
 }
 
 function body(manager: string, included: RecordRow[], template: Template): string {
   const blocks = [template.greeting + ' ' + manager + ',']
   if (template.introduction.trim()) blocks.push(template.introduction)
+  blocks.push('These applications passed their waiting periods. The CSV shows no later status.')
   for (const section of SECTIONS) {
     const rows = included.filter(r => (r.section ?? SECTIONS[0]) === section)
-    if (rows.length) blocks.push(section, ...rows.map(entry))
+    if (!rows.length) continue
+    blocks.push(`${section} (${rows.length})`)
+    for (const row of rows) blocks.push(entry(row))
   }
   if (template.signoff.trim()) blocks.push(template.signoff)
   return blocks.join('\n\n').replace(/\r\n?/g, '\n')

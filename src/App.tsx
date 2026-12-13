@@ -1,29 +1,40 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { AlertCircle, CalendarDays, FileSpreadsheet, FileUp, Loader2, Lock, Settings2, ChevronDown } from 'lucide-react'
+import { AlertCircle, CalendarDays, FileSpreadsheet, FileUp, Loader2, Mail, Settings2, Users, ChevronRight } from 'lucide-react'
 import './App.css'
 import type { ManagerDraft, Preferences, Report } from './model'
 import { parseCsv, type ParsedCsv } from './import'
 import { classify } from './applications'
 import { makeDrafts } from './drafts'
-import { DEFAULTS, loadPreferences, resetPreferences, savePreferences, validatePreferences } from './preferences'
-import { formatDate } from './ui/format'
+import { loadPreferences, resetPreferences, savePreferences } from './preferences'
+import { plural } from './ui/format'
 import { parseIso, todayIso } from './dates'
 import { useMediaQuery } from './ui/hooks'
 import { Inbox, type Copied, type CopyIssue, type CopyKind } from './ui/Inbox'
 import { Settings } from './ui/Settings'
-import { Disclosure, OutcomesTable, ReviewTable } from './ui/Tables'
-import { QualitySummary, ReviewNotice, RunSummary, tally } from './ui/Report'
+import { Candidates } from './ui/Tables'
+import { RecordBreakdown, tally } from './ui/Report'
 
 type Loaded = { name: string; parsed: ParsedCsv }
+
+type View = 'managers' | 'candidates'
+interface Destination {
+  outcome: 'all' | 'held'
+  manager: string
+  priority: '' | 'high'
+  revision: number
+}
+const initialDestination: Destination = {outcome: 'all', manager: '', priority: '', revision: 0}
 
 export default function App() {
   const [initial] = useState(loadPreferences)
   const [preferences, setPreferences] = useState(initial.preferences)
   const [storageWarning, setStorageWarning] = useState(initial.warning)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsKey, setSettingsKey] = useState(0)
-  const [invalidSettings, setInvalidSettings] = useState(false)
-  const [settingsNote, setSettingsNote] = useState('')
+  const settingsRef = useRef<HTMLButtonElement>(null)
+  const [view, setView] = useState<View>('managers')
+  const [destination, setDestination] = useState(initialDestination)
+  const [jump, setJump] = useState(0)
+  const [visited, setVisited] = useState(false)
 
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [busy, setBusy] = useState(false)
@@ -35,14 +46,10 @@ export default function App() {
   const [copyIssue, setCopyIssue] = useState<CopyIssue>(null)
   const [announcement, setAnnouncement] = useState('')
   const [selected, setSelected] = useState('')
-  const [reviewOpen, setReviewOpen] = useState(false)
-  const [reviewFilter, setReviewFilter] = useState<string | null>(null)
-  const [outcomesOpen, setOutcomesOpen] = useState(false)
-
   const narrow = useMediaQuery('(max-width: 880px)')
   const importToken = useRef(0)
   const runToken = useRef(0)
-  const reviewRef = useRef<HTMLDivElement>(null)
+
 
   const dateValid = parseIso(date) !== null
   const derived = useMemo((): { report: Report | null; error: string } => {
@@ -80,19 +87,34 @@ export default function App() {
   }, [drafts])
 
   const t = useMemo(() => (report ? tally(report.rows) : null), [report])
-  const heldRows = useMemo(() => (report ? report.rows.filter((r) => r.outcome === 'held') : []), [report])
   const ready = drafts.filter((d) => d.included.length > 0).length
 
   const active = drafts.find((d) => d.manager === selected)
     ?? drafts.find((d) => d.included.length > 0)
     ?? drafts[0]
   const activeName = active?.manager ?? ''
-  const filterDraft = reviewFilter ? drafts.find((d) => d.manager === reviewFilter) : undefined
-  const reviewRows = useMemo(() => {
-    if (!filterDraft) return heldRows
-    const conflicts = new Set(filterDraft.held.flatMap(r => r.conflict ? [r.conflict] : []))
-    return heldRows.filter(row => row.manager === filterDraft.manager || (row.conflict && conflicts.has(row.conflict)))
-  }, [filterDraft, heldRows])
+
+  function switchView(next: View, focus = false) {
+    setView(next)
+    setCopyIssue(null)
+    if (next === 'candidates') setVisited(true)
+    if (focus) requestAnimationFrame(() => {
+      const target = document.getElementById(next + '-tab')
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: 'nearest' })
+    })
+  }
+
+  function showHeld(manager = '', priority: '' | 'high' = '') {
+    setDestination(prev => ({outcome: 'held', manager, priority, revision: prev.revision + 1}))
+    switchView('candidates', true)
+  }
+
+  function showManager(manager: string) {
+    setSelected(manager)
+    setJump(j => j + 1)
+    switchView('managers', true)
+  }
 
   function clearRun() {
     runToken.current++
@@ -106,12 +128,10 @@ export default function App() {
     const token = ++importToken.current
     clearRun()
     setLoaded(null)
-    setInvalidSettings(false)
-    setSettingsNote('')
     setSelected('')
-    setReviewFilter(null)
-    setReviewOpen(false)
-    setOutcomesOpen(false)
+    setView('managers')
+    setVisited(false)
+    setDestination(initialDestination)
     setImportError('')
     setBusy(true)
     try {
@@ -156,41 +176,18 @@ export default function App() {
     }
   }
 
-  function showHeld(manager: string | null) {
-    setReviewFilter(manager)
-    setReviewOpen(true)
-    requestAnimationFrame(() => {
-      reviewRef.current?.scrollIntoView({ block: 'start' })
-      reviewRef.current?.querySelector('button')?.focus({preventScroll: true})
-    })
+  function closeSettings() {
+    setSettingsOpen(false)
+    requestAnimationFrame(() => settingsRef.current?.focus())
   }
 
-  function updateSettings(next: Preferences, note: string) {
+  function applySettings(next: Preferences, reset: boolean) {
     runToken.current++
     setCopyIssue(null)
-    setAnnouncement('')
-    setInvalidSettings(false)
-    setSettingsNote(note)
+    setAnnouncement(reset ? 'Defaults restored.' : 'Settings applied.')
     setPreferences(next)
-  }
-
-  function applySettings(candidate: unknown): string {
-    const error = validatePreferences(candidate)
-    if (error) {
-      setInvalidSettings(true)
-      setSettingsNote('')
-      return error
-    }
-    const next = candidate as Preferences
-    updateSettings(next, 'Settings applied.')
-    setStorageWarning(savePreferences(next))
-    return ''
-  }
-
-  function resetSettings() {
-    updateSettings(DEFAULTS, 'Defaults restored.')
-    setStorageWarning(resetPreferences())
-    setSettingsKey((k) => k + 1)
+    setStorageWarning(reset ? resetPreferences() : savePreferences(next))
+    closeSettings()
   }
 
   function onDrop(e: DragEvent) {
@@ -230,31 +227,6 @@ export default function App() {
     </div>
   )
 
-  const settingsToggle = (
-    <button
-      type="button"
-      className="btn btn-ghost"
-      data-testid="settings"
-      aria-expanded={settingsOpen}
-      aria-controls="settings-panel"
-      onClick={() => {
-        setSettingsOpen(o => !o)
-        setSettingsNote('')
-        setInvalidSettings(false)
-      }}
-    >
-      <Settings2 size={15} aria-hidden /> Template &amp; timing
-      <ChevronDown size={14} aria-hidden className={settingsOpen ? 'chev open' : 'chev'} />
-    </button>
-  )
-
-  const settingsPanel = settingsOpen && (
-    <div id="settings-panel" className="panel settings-panel">
-      <Settings key={settingsKey} preferences={preferences} onApply={applySettings} onReset={resetSettings} />
-      {settingsNote && <p className="settings-note" role="status">{settingsNote}</p>}
-    </div>
-  )
-
   const errors = (
     <>
       {!dateValid && <p className="alert" id="date-error" role="alert"><AlertCircle size={16} aria-hidden /> Choose a valid reporting date to prepare emails.</p>}
@@ -264,133 +236,78 @@ export default function App() {
     </>
   )
 
+  const urgent = t ? t.urgentAssigned + t.urgentUnassigned : 0
+
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden><FileSpreadsheet size={16} /></span>
-          <div>
-            <h1>Weekly follow-up</h1>
-            <p className="muted small">Prepare one email per hiring manager from a Discovered export</p>
-          </div>
+        <div className="bar-inner">
+          <h1><Mail size={21} aria-hidden/> Weekly follow-up</h1>
+          {loaded && <div className="file-chip">
+            <FileSpreadsheet size={16} aria-hidden />
+            <span className="file-name" title={loaded.name}>{loaded.name}</span>
+            {fileInput}
+            <label htmlFor="csv-file" className="btn btn-ghost btn-sm">Replace file</label>
+            <span id="file-help" className="sr-only">Replacing the file clears copy progress.</span>
+          </div>}
+          {loaded && dateField}
+          <button type="button" className="btn btn-ghost" data-testid="settings" ref={settingsRef}
+            aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+            <Settings2 size={16} aria-hidden/> Settings
+          </button>
         </div>
-        <p className="privacy-tag"><Lock size={13} aria-hidden /> Stays on this computer</p>
       </header>
-
       <main className="main">
-        <p className="sr-only" role="status" aria-live="polite">{busy ? 'Reading file…' : announcement}</p>
-
-        {!loaded ? (
-          <section className="start panel" aria-labelledby="start-title">
-            <h2 id="start-title">Start with this week’s export</h2>
-            <p className="muted">Select the CSV from Discovered and the date you are reviewing. The CSV stays in this tab. Only your template and waiting periods can be saved.</p>
-            <div className="start-grid">
-              <div
-                className={dragging ? 'dropzone dragging' : 'dropzone'}
-                onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={onDrop}
-              >
-                {fileInput}
-                <label htmlFor="csv-file" className="dropzone-label">
-                  {busy ? <Loader2 size={22} aria-hidden className="spin" /> : <FileUp size={22} aria-hidden />}
-                  <span className="dropzone-title">{busy ? 'Reading file…' : 'Choose CSV file'}</span>
-                  <span className="muted small" id="file-help">or drop it here · comma-separated, UTF-8</span>
-                </label>
+        <p className="sr-only" role="status">{busy ? 'Reading file…' : announcement}</p>
+        {errors}
+        {!loaded && <section className="start panel" aria-labelledby="start-title">
+          <h2 id="start-title">Prepare weekly emails</h2>
+          <p className="muted">Choose a Discovered export and reporting date. The CSV stays on this device.</p>
+          <div className={dragging ? 'dropzone dragging' : 'dropzone'}
+            onDragOver={e => {e.preventDefault(); setDragging(true)}} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
+            {fileInput}
+            <label htmlFor="csv-file" className="dropzone-label">
+              {busy ? <Loader2 size={24} aria-hidden className="spin"/> : <FileUp size={24} aria-hidden/>}
+              <span className="dropzone-title">{busy ? 'Reading file…' : 'Choose CSV file'}</span>
+              <span className="muted small" id="file-help">or drop it here · UTF-8 CSV</span>
+            </label>
+          </div>
+          {dateField}
+        </section>}
+        {report && t && <>
+          <nav className="view-tabs" aria-label="Report views">
+            <button id="managers-tab" data-testid="managers-tab" aria-pressed={view === 'managers'} onClick={() => switchView('managers')}>
+              <Mail size={17} aria-hidden/> Managers <span>{drafts.length}</span>
+            </button>
+            <button id="candidates-tab" data-testid="candidates-tab" aria-pressed={view === 'candidates'} onClick={() => switchView('candidates')}>
+              <Users size={17} aria-hidden/> Candidates <span>{t.records.toLocaleString()}</span>
+            </button>
+          </nav>
+          <section hidden={view !== 'managers'} aria-labelledby="managers-tab">
+            <div className="overview">
+              <div>
+                <h2>{ready === 0 ? 'No emails due' : plural(ready, 'email') + ' ready'}</h2>
+                <p className="muted">{plural(t.included, 'application')} · {plural(t.records, 'source record')}</p>
               </div>
-              <div className="start-side">
-                {dateField}
-                {settingsToggle}
-              </div>
+              {t.held > 0 && <div className={urgent ? 'review-links urgent' : 'review-links'}>
+                <button data-testid="review-toggle" onClick={() => showHeld()}>{t.held.toLocaleString()} excluded <ChevronRight size={15} aria-hidden/></button>
+                {urgent > 0 && <button data-testid="urgent" onClick={() => showHeld('', 'high')}>
+                  {urgent.toLocaleString()} overdue{t.urgentAssigned === 0 ? ' without a manager' : ''} <ChevronRight size={15} aria-hidden/>
+                </button>}
+              </div>}
             </div>
-            {errors}
-            {settingsPanel}
+            <Inbox drafts={drafts} selected={activeName} jump={jump} onSelect={setSelected}
+              copied={copied} copyIssue={copyIssue} onCopy={copy} onShowHeld={showHeld} date={date} narrow={narrow}/>
           </section>
-        ) : (
-          <>
-            <section className="toolbar panel" aria-label="Current file and settings">
-              <div className="file-chip">
-                <FileSpreadsheet size={16} aria-hidden />
-                <span className="file-name" title={loaded.name}>{loaded.name}</span>
-                {fileInput}
-                <label htmlFor="csv-file" className="btn btn-ghost btn-sm">Replace file</label>
-                <span id="file-help" className="sr-only">Choosing another file clears the current results and copy progress.</span>
-              </div>
-              <div className="toolbar-right">
-                {dateField}
-                {settingsToggle}
-              </div>
-            </section>
-            {errors}
-            {settingsPanel}
-
-            {invalidSettings && <p className="alert">Fix the settings and apply again, or close the panel to keep the previous settings.</p>}
-            {report && t && !invalidSettings && (
-              <>
-                <RunSummary t={t} latest={report.latest} />
-                <ReviewNotice t={t} ready={ready} onReview={() => showHeld(null)} />
-
-                <section className="section" aria-labelledby="inbox-title">
-                  <div className="section-head">
-                    <h2 id="inbox-title">Manager inbox</h2>
-                    <p className="muted small">Emails for {formatDate(date)}. Choose the recipient in your email app and check that the name matches.</p>
-                  </div>
-                  <Inbox
-                    drafts={drafts}
-                    selected={activeName}
-                    onSelect={setSelected}
-                    copied={copied}
-                    copyIssue={copyIssue}
-                    onCopy={copy}
-                    onShowHeld={showHeld}
-                    date={date}
-                    narrow={narrow}
-                  />
-                </section>
-
-                <div ref={reviewRef} className="section tables">
-                  <Disclosure
-                    open={reviewOpen}
-                    onToggle={() => setReviewOpen((o) => !o)}
-                    testId="review-toggle"
-                    controls="review-table"
-                    title="Records excluded from emails"
-                    meta={`${heldRows.length} held`}
-                  >
-                    {filterDraft ? (
-                      <div className="filter-bar">
-                        <span>Showing {filterDraft.held.length} held for <strong>{filterDraft.manager}</strong>
-                          {reviewRows.length > filterDraft.held.length && ' plus related rows from the same conflicts.'}
-                        </span>
-                        <button type="button" className="link-btn" data-testid="all-held" onClick={() => setReviewFilter(null)}>
-                          Show all {heldRows.length} held records
-                        </button>
-                      </div>
-                    ) : (
-                      <p className="muted small table-intro">Grouped by priority, then job. Conflicting records stay together. No changes can be made here.</p>
-                    )}
-                    {reviewRows.length > 0
-                      ? <ReviewTable key={reviewFilter ?? ''} rows={reviewRows} />
-                      : <p className="muted">No records are held for review.</p>}
-                  </Disclosure>
-                  <Disclosure
-                    open={outcomesOpen}
-                    onToggle={() => setOutcomesOpen((o) => !o)}
-                    testId="outcomes-toggle"
-                    controls="outcomes-table"
-                    title="All rows by outcome"
-                    meta={`${report.rows.length} rows`}
-                  >
-                    <OutcomesTable rows={report.rows} />
-                  </Disclosure>
-                </div>
-
-                <QualitySummary report={report} t={t} />
-              </>
-            )}
-          </>
-        )}
+          {visited && <section hidden={view !== 'candidates'} aria-labelledby="candidates-tab">
+            <Candidates key={destination.revision} rows={report.rows} initial={destination} onManager={showManager}/>
+          </section>}
+          {t.empty > 0 && <p className="muted">{plural(t.empty, 'empty record')} contained no values.</p>}
+          {report.blanks > 0 && <p className="muted">{plural(report.blanks, 'blank line')} skipped.</p>}
+          <RecordBreakdown report={report} t={t}/>
+        </>}
       </main>
+      {settingsOpen && <Settings preferences={preferences} onApply={applySettings} onCancel={closeSettings}/>}
     </div>
   )
 }

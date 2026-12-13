@@ -55,16 +55,16 @@ describe('supplied sample export on 2026-11-30 with default waits', () => {
     expect(at(2)).toMatchObject({
       age: 20, section: 'Please verify', manager: 'Dana Wu',
       reason: 'Interview Scheduled recorded 20 days ago. No later status recorded in this CSV.',
-      action: 'Check the interview date. If it has passed, record the outcome.',
+      action: 'Check the interview date. Record the outcome if it has passed.',
     })
     expect(at(42)).toMatchObject({
       age: 4, section: 'Follow-up needed',
       reason: 'Assessment Completed recorded 4 days ago. No later status recorded in this CSV.',
-      action: 'Check whether anyone has made contact. If needed, call to discuss next steps.',
+      action: 'Check for prior contact. Call if needed.',
     })
-    expect(at(13)).toMatchObject({ age: 19, action: 'Check for a booking. If none exists, resend the invitation or call.' })
-    expect(at(9)).toMatchObject({ age: 18, action: 'Check whether the invitation went out. Send it only if still pending.' })
-    expect(at(33)).toMatchObject({ age: 19, action: 'Check whether a response has come in and whether follow-up is due.' })
+    expect(at(13)).toMatchObject({ age: 19, action: 'Check for a booking. If none, resend the invite or call.' })
+    expect(at(9)).toMatchObject({ age: 18, action: 'Check whether the invite went out. Send only if pending.' })
+    expect(at(33)).toMatchObject({ age: 19, action: 'Check for a reply and whether follow-up is due.' })
     expect(at(34)).toMatchObject({ outcome: 'below', age: 3, reason: 'Assessment Completed recorded 3 days ago. Within the 3-day waiting period.' })
     expect(at(10)).toMatchObject({ priority: 'high', manager: '', warnings: ['Hiring Manager is blank.'] })
   })

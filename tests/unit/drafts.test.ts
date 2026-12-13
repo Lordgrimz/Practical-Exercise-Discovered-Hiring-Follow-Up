@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeDrafts } from '../../src/drafts'
+import { DEFAULTS } from '../../src/preferences'
+import { STATUS_RULES } from '../../src/rules'
 import type { RecordRow, Template } from '../../src/model'
 
 const template: Template = {
@@ -24,7 +26,7 @@ function row(over: Partial<RecordRow>): RecordRow {
     age: 10,
     outcome: 'included',
     reason: 'Offer Sent recorded 10 days ago. No later status recorded in this CSV.',
-    action: 'Check whether a response has come in and whether follow-up is due.',
+    action: 'Check for a reply.',
     section: 'Please verify',
     warnings: [],
     ...over,
@@ -77,12 +79,12 @@ describe('makeDrafts', () => {
         row: 15, name: 'Omar Patel', job: 'Office Assistant', status: 'Assessment Completed', age: 11,
         section: 'Follow-up needed',
         reason: 'Assessment Completed recorded 11 days ago. No later status recorded in this CSV.',
-        action: 'Check whether anyone has made contact. If needed, call to discuss next steps.',
+        action: 'Check for prior contact. Call if needed.',
       }),
       row({
         row: 2, name: 'Kai Lopez', status: 'Interview Scheduled', age: 1, section: 'Please verify',
         reason: 'Interview Scheduled recorded 1 day ago. No later status recorded in this CSV.',
-        action: 'Check the interview date. If it has passed, record the outcome.',
+        action: 'Check the date. Record the outcome if past.',
       }),
     ]
     const [d] = makeDrafts(rows, '2026-11-30', template)
@@ -91,19 +93,17 @@ describe('makeDrafts', () => {
       '',
       'Please check these applications.',
       '',
-      'Follow-up needed',
+      'These applications passed their waiting periods. The CSV shows no later status.',
+      '',
+      'Follow-up needed (1)',
       '',
       'Omar Patel · Office Assistant',
-      'Status: Assessment Completed · 11 days in status',
-      'Reason: Assessment Completed recorded 11 days ago. No later status recorded in this CSV.',
-      'Next action: Check whether anyone has made contact. If needed, call to discuss next steps.',
+      'Assessment Completed · 11 days. Check for prior contact. Call if needed.',
       '',
-      'Please verify',
+      'Please verify (1)',
       '',
       'Kai Lopez · Office Assistant',
-      'Status: Interview Scheduled · 1 day in status',
-      'Reason: Interview Scheduled recorded 1 day ago. No later status recorded in this CSV.',
-      'Next action: Check the interview date. If it has passed, record the outcome.',
+      'Interview Scheduled · 1 day. Check the date. Record the outcome if past.',
       '',
       'Thank you.',
     ].join('\n'))
@@ -112,8 +112,28 @@ describe('makeDrafts', () => {
   it('skips empty sections and blank introduction or sign-off', () => {
     const [d] = makeDrafts([row({ section: 'Please verify' })], '2026-11-30', { ...template, introduction: '  ', signoff: '' })
     expect(d.body).not.toContain('Follow-up needed')
-    expect(d.body.startsWith('Hi Dana Wu,\n\nPlease verify\n\n')).toBe(true)
-    expect(d.body.endsWith('follow-up is due.')).toBe(true)
+    expect(d.body.startsWith('Hi Dana Wu,\n\nThese applications passed their waiting periods. The CSV shows no later status.\n\nPlease verify (1)\n\n')).toBe(true)
+    expect(d.body.endsWith('Check for a reply.')).toBe(true)
+  })
+
+  it('keeps each status, elapsed time and assigned action in the default draft', () => {
+    const rows = STATUS_RULES.map(({ status, section, action }, i) =>
+      row({ status, section, action, age: 10 + i }))
+    const [draft] = makeDrafts(rows, '2026-11-30', DEFAULTS.template)
+    expect(draft.subject).toBe('Follow-up — Dana Wu · 6 applications · November 30, 2026')
+    expect(draft.body).toContain('Follow-up needed (3)')
+    expect(draft.body).toContain('Please verify (3)')
+    for (const r of rows) {
+      expect(draft.body).toContain(`${r.name} · ${r.job}\n${r.status} · ${r.age} days. ${r.action}\n`)
+    }
+  })
+
+  it('renders a single section larger than the function argument limit', () => {
+    const rows = Array<RecordRow>(150_000).fill(row({ name: 'First' }))
+    rows[rows.length - 1] = row({ name: 'Last' })
+    const [draft] = makeDrafts(rows, '2026-11-30', DEFAULTS.template)
+    expect(draft.body).toContain('Please verify (150000)\n\nFirst · Office Assistant')
+    expect(draft.body).toContain('Last · Office Assistant')
   })
 
   it('omits addresses, scores, warnings and held rows from copied text', () => {

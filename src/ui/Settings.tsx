@@ -1,111 +1,111 @@
-import { useState, type FormEvent } from 'react'
-import { RotateCcw, ShieldAlert } from 'lucide-react'
-import { ACTIVE, type Preferences, type Template } from '../model'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { RotateCcw } from 'lucide-react'
+import { ACTIVE, type Preferences, type Template, type Thresholds } from '../model'
+import { DEFAULTS, validatePreferences } from '../preferences'
 
-const TEMPLATE_FIELDS: { key: keyof Template; label: string; hint: string; multiline?: boolean }[] = [
-  { key: 'subject', label: 'Subject prefix', hint: 'Followed by “ — manager · count · date”.' },
-  { key: 'greeting', label: 'Greeting', hint: 'Followed by “ manager name,”.' },
-  { key: 'introduction', label: 'Introduction', hint: 'Shown before the candidate list.', multiline: true },
-  { key: 'signoff', label: 'Sign-off', hint: 'Shown after the candidate list.', multiline: true },
-]
+const fields = [
+  ['subject', 'Subject prefix'], ['greeting', 'Greeting'],
+  ['introduction', 'Introduction'], ['signoff', 'Sign-off'],
+] as const
 
-type Form = { waits: Record<string, string>; template: Template }
-
-function toForm(p: Preferences): Form {
+function formValues(p: Preferences) {
   return {
-    waits: Object.fromEntries(ACTIVE.map((s) => [s, String(p.thresholds[s])])),
+    waits: Object.fromEntries(ACTIVE.map(s => [s, String(p.thresholds[s])])),
     template: { ...p.template },
   }
 }
 
-function toNumber(value: string): number {
-  return value.trim() === '' ? Number.NaN : Number(value)
+interface Props {
+  preferences: Preferences
+  onApply: (next: Preferences, reset: boolean) => void
+  onCancel: () => void
 }
 
-export function Settings({
-  preferences, onApply, onReset,
-}: {
-  preferences: Preferences
-  /** Returns an error message, or an empty string when applied. */
-  onApply: (candidate: unknown) => string
-  onReset: () => void
-}) {
-  const [form, setForm] = useState(() => toForm(preferences))
+export function Settings({ preferences, onApply, onCancel }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [form, setForm] = useState(() => formValues(preferences))
+  const [wording, setWording] = useState(false)
   const [error, setError] = useState('')
+  const [reset, setReset] = useState(false)
+
+  useEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    return () => element.close()
+  }, [])
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    const candidate = {
-      thresholds: Object.fromEntries(ACTIVE.map((s) => [s, toNumber(form.waits[s])])),
-      template: form.template,
+    const thresholds = Object.fromEntries(ACTIVE.map(status => {
+      const value = form.waits[status].trim()
+      return [status, value ? Number(value) : NaN]
+    })) as Thresholds
+    const next = { thresholds, template: form.template }
+    const message = validatePreferences(next)
+    if (message) {
+      setError(message)
+      setWording(!ACTIVE.some(status => !Number.isSafeInteger(thresholds[status]) || thresholds[status] < 0))
+      return
     }
-    setError(onApply(candidate))
+    onApply(next, reset)
+  }
+
+  function restore() {
+    setError('')
+    setForm(formValues(DEFAULTS))
+    setReset(true)
+  }
+
+  function changeText(key: keyof Template, value: string) {
+    setForm({ ...form, template: { ...form.template, [key]: value } })
   }
 
   return (
-    <form className="settings" onSubmit={submit} noValidate aria-describedby={error ? 'settings-error' : undefined}>
-      <fieldset className="settings-group">
-        <legend>Waiting periods</legend>
-        <p className="hint">An application is flagged when its days in status are greater than the wait. Rejected applications stay out of emails. Conflicting records are held for review.</p>
-        <div className="wait-grid">
-          {ACTIVE.map((status) => {
-            const id = `wait-${status.replace(/\s+/g, '-').toLowerCase()}`
-            return (
-              <div className="field wait" key={status}>
-                <label htmlFor={id}>{status}</label>
-                <div className="input-suffix">
-                  <input
-                    id={id}
-                    data-testid="threshold"
-                    data-status={status}
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={1}
-                    value={form.waits[status]}
-                    onChange={(e) => setForm((f) => ({ ...f, waits: { ...f.waits, [status]: e.target.value } }))}
-                  />
-                  <span aria-hidden>days</span>
-                </div>
-              </div>
-            )
-          })}
+    <dialog ref={dialog} aria-labelledby="settings-heading" onCancel={onCancel} className="settings-modal">
+      <form onSubmit={submit} noValidate onChange={() => { setReset(false); setError('') }}>
+        <div className="settings-head">
+          <h2 id="settings-heading">Settings</h2>
+          <button type="button" className="link-btn restore" data-testid="reset" onClick={restore}>
+            <RotateCcw size={15} aria-hidden /> Restore defaults
+          </button>
         </div>
-      </fieldset>
-      <fieldset className="settings-group">
-        <legend>Shared wording</legend>
-        <p className="hint privacy">
-          <ShieldAlert size={14} aria-hidden /> This wording is saved in this browser. Keep names, addresses and other personal information out of it.
-        </p>
-        <div className="template-grid">
-          {TEMPLATE_FIELDS.map(({ key, label, hint, multiline }) => {
-            const id = `template-${key}`
-            const props = {
-              id,
-              value: form.template[key],
-              'aria-describedby': `${id}-hint`,
-              onChange: (e: { target: { value: string } }) =>
-                setForm((f) => ({ ...f, template: { ...f.template, [key]: e.target.value } })),
-            }
-            return (
-              <div className={multiline ? 'field field-wide' : 'field'} key={key}>
-                <label htmlFor={id}>{label}</label>
-                {multiline
-                  ? <textarea rows={3} {...props} />
-                  : <input type="text" data-testid={key === 'greeting' ? 'greeting' : `template-${key}`} {...props} />}
-                <span className="hint" id={`${id}-hint`}>{hint}</span>
-              </div>
-            )
-          })}
+        <div className="settings-pages">
+          <button type="button" aria-pressed={!wording} onClick={() => setWording(false)}>Waiting periods</button>
+          <button type="button" data-testid="wording" aria-pressed={wording} onClick={() => setWording(true)}>Email wording</button>
         </div>
-      </fieldset>
-      {error && <p className="error-text" id="settings-error" role="alert">{error}</p>}
-      <div className="settings-actions">
-        <button type="submit" className="btn btn-primary" data-testid="apply">Apply settings</button>
-        <button type="button" className="btn btn-ghost" data-testid="reset" onClick={() => { setError(''); onReset() }}>
-          <RotateCcw size={15} aria-hidden /> Reset to defaults
-        </button>
-      </div>
-    </form>
+        <div className="settings-content">
+          <section hidden={wording}>
+            <p className="muted">Flag after this many calendar days. A 3-day wait flags on day 4.</p>
+            {ACTIVE.map(status => <label className="wait-row" key={status}>
+              {status}
+              <span><input type="number" min={0} step={1} inputMode="numeric" data-testid="threshold" data-status={status}
+                value={form.waits[status]} onChange={e => setForm({ ...form, waits: { ...form.waits, [status]: e.target.value } })} />
+                days</span>
+            </label>)}
+          </section>
+          <section hidden={!wording}>
+            <p className="muted">Shared across managers. Keep personal details out of saved wording.</p>
+            {fields.map(([key,label]) => {
+              const props = {
+                'aria-label': label,
+                value: form.template[key],
+                'data-testid': key === 'greeting' ? key : 'template-' + key,
+                onChange: (e: { target: { value: string } }) => changeText(key, e.target.value),
+              }
+              return <label key={key} className="field wording-field">{label}
+                {key === 'introduction' || key === 'signoff' ? <textarea rows={2} {...props}/> : <input type="text" {...props}/>}
+              </label>
+            })}
+            <p className="small muted">Manager name, count, date and application details are added automatically.</p>
+          </section>
+        </div>
+        {error && <p className="error-text" role="alert">{error}</p>}
+        {reset && <p className="settings-status" role="status">Default waits and wording loaded. Apply to save or cancel to keep your settings.</p>}
+        <div className="settings-actions">
+          <button type="button" data-testid="cancel-settings" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="btn btn-primary" data-testid="apply">Apply changes</button>
+        </div>
+      </form>
+    </dialog>
   )
 }

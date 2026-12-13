@@ -1,0 +1,200 @@
+.inbox, .empty-inbox {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.inbox {
+  --gutter: clamp(20px, 2.2vw, 34px);
+  display: grid;
+  grid-template-columns: 245px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: max(430px, calc(100dvh - 285px));
+  overflow: hidden;
+}
+.inbox .manager-rail {
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+.inbox .manager-browser {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.inbox .manager-tools {
+  padding: 14px 14px 9px;
+  border-bottom: 1px solid var(--line);
+}
+.inbox .manager-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  color: var(--text-3);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.inbox .manager-search:focus-within { border-color: var(--accent); }
+.inbox .manager-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.inbox .manager-filters {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+}
+.inbox .manager-filters button, .inbox .manager-results button, .inbox .manager-picker {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.inbox .manager-filters button {
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--text-2);
+  font-weight: 550;
+  font-size: 12.5px;
+}
+.inbox .manager-results {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.inbox .manager-results li + li { border-top: 1px solid var(--line); }
+.inbox .manager-results button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px 8px;
+  width: 100%;
+  padding: 13px 17px;
+}
+.inbox .manager-results strong { font-weight: 600; overflow-wrap: anywhere; }
+.inbox .manager-count { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.inbox .manager-results button:hover, .inbox .manager-filters button:hover { background: #f6f7fa; }
+.inbox .manager-results [aria-current="true"], .inbox .manager-filters [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.inbox .progress {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  grid-column: 1 / -1;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.inbox .progress.done { color: #21734e; }
+.inbox .progress.partial { color: var(--text-2); }
+.inbox .no-results { padding: 20px 16px; color: var(--text-2); }
+.inbox .draft, .inbox .draft-fields {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.inbox .draft-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 21px var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.inbox .draft-title { min-width: 0; }
+.inbox .draft-title h3 {
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.inbox .draft-meta { margin-top: 5px; font-size: 13px; color: var(--text-3); }
+.inbox .copy-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.inbox .copy-issue { padding: 10px var(--gutter); color: #864d00; background: #fff7e6; }
+.inbox .draft-fields { flex: 1; padding: 0 var(--gutter); }
+.inbox .draft-fields .field-label { margin-top: 16px; font-size: 12px; color: var(--text-3); }
+.inbox .draft-fields textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  font-size: 15px;
+  color: var(--text);
+  padding: 0;
+  overflow-wrap: anywhere;
+  background: transparent;
+}
+.inbox .draft-fields .subject {
+  field-sizing: content;
+  min-height: 40px;
+  max-height: 6em;
+  padding: 3px 0 13px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 550;
+}
+.inbox .draft-fields .body {
+  flex: 1;
+  padding: 18px 0 22px;
+  line-height: 1.65;
+  overflow-y: auto;
+}
+.inbox .manager-results button:focus-visible, .inbox textarea:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.empty-inbox, .inbox .no-draft {
+  display: flex;
+  gap: 10px;
+  padding: 24px;
+  color: var(--text-2);
+}
+.empty-inbox svg, .inbox .no-draft svg { flex: none; }
+
+@media (max-width: 880px) {
+  .inbox {
+    --gutter: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: max(465px, calc(100dvh - 225px));
+  }
+  .inbox .manager-rail { position: relative; border: 0; border-bottom: 1px solid var(--line); }
+  .inbox .manager-picker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px var(--gutter);
+    font-size: 13px;
+    color: var(--accent);
+  }
+  .inbox .manager-picker span, .inbox .manager-picker svg { flex: none; }
+  .inbox .manager-picker strong {
+    margin-left: auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 550;
+  }
+  .inbox .manager-browser {
+    position: absolute;
+    z-index: 3;
+    inset: 100% 0 auto;
+    height: auto;
+    max-height: min(55dvh, 400px);
+    background: var(--surface);
+    border-block: 1px solid var(--line);
+    box-shadow: 0 8px 16px #18223c12;
+  }
+  .inbox .manager-search input { font-size: 16px; }
+  .inbox .draft-head { padding-block: 15px; }
+  .inbox .draft-title h3 { font-size: 20px; }
+  .inbox .copy-actions .btn { padding-inline: 9px; font-size: 13px; }
+}

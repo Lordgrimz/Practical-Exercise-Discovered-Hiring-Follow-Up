@@ -22,7 +22,7 @@ test('both messages can be copied immediately and include only the correct appli
   await openApp()
   await loadSample(page)
   await expect(page.getByTestId('manager')).toHaveCount(2)
-  await expect(page.getByTestId('review-row')).not.toBeVisible()
+  await expect(page.getByTestId('candidate-row')).not.toBeVisible()
   for (const name of ['Dana Wu', 'Mike Torres'] as const) {
     if (name === 'Mike Torres') await manager(page, name).click()
     const subject = await copyText(page, 'subject')
@@ -32,20 +32,21 @@ test('both messages can be copied immediately and include only the correct appli
     expect(body).toBe(await content(page.getByTestId('body')))
     expect(body).toContain('Follow-up needed')
     expect(body).not.toMatch(/@example|held for review|Tara Reyes|Carla Nguyen|Hana Nguyen/)
-    const names = [...body.matchAll(/^(.+?) · .+\nStatus:/gm)].map(match => match[1])
+    const names = [...body.matchAll(/^(.+?) · .+\n[^\n]+ · \d+ days?\./gm)].map(match => match[1])
     expect(names).toEqual(entries[name])
-    expect(body.split('Please verify')[0].match(/Next action:/g)).toHaveLength(expected[name].followUp.length)
-    expect(body.split('Please verify')[1].match(/Next action:/g)).toHaveLength(expected[name].verify.length)
+    expect(body.split('Please verify')[0].match(/ · \d+ days?\./g)).toHaveLength(expected[name].followUp.length)
+    expect(body.split('Please verify')[1].match(/ · \d+ days?\./g)).toHaveLength(expected[name].verify.length)
     await expect(page.getByTestId('held-link')).toContainText(String(expected[name].held.length))
   }
   await page.getByTestId('held-link').click()
-  const ids = () => page.getByTestId('review-row').evaluateAll(rows => rows.map(r => Number(r.getAttribute('data-row'))).sort((a,b) => a-b))
+  const ids = () => page.getByTestId('candidate-row').evaluateAll(rows => rows.map(r => Number(r.getAttribute('data-row'))).sort((a,b) => a-b))
   expect(await ids()).toEqual(expected['Mike Torres'].held)
-  await page.getByTestId('all-held').click()
-  await expect(page.getByTestId('review-row')).toHaveCount(18)
+  await page.getByTestId('filter-manager').selectOption('')
+  await expect(page.getByTestId('candidate-row')).toHaveCount(18)
+  await page.getByTestId('managers-tab').click()
   await page.setViewportSize({width: 390, height: 844})
   expect(await content(page.getByTestId('subject'))).toContain('Mike Torres')
-  await expect(manager(page, 'Mike Torres')).toContainText(/body copied/i)
+  await expect(page.getByTestId('copy-body')).toContainText(/body copied/i)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
@@ -58,7 +59,7 @@ for (const [timezoneId, today] of [['America/New_York','2026-11-29'], ['Pacific/
       await expect(page.getByTestId('date')).toHaveValue(today)
       await loadSample(page)
       expect(await content(page.getByTestId('subject'))).toContain('November 30, 2026')
-      expect(await content(page.getByTestId('body'))).toContain('Assessment Completed recorded 4 days ago')
+      expect(await content(page.getByTestId('body'))).toContain('Assessment Completed · 4 days.')
     })
   })
 }
@@ -67,17 +68,17 @@ for (const [timezoneId, today] of [['America/New_York','2026-11-29'], ['Pacific/
 test('all 47 spreadsheet rows have the expected outcome, including omitted records', async ({ openApp, page }) => {
   await openApp()
   await loadSample(page)
-  await page.getByTestId('outcomes-toggle').click()
-  const outcomes = page.getByTestId('outcome-row')
+  await page.getByTestId('candidates-tab').click()
+  const outcomes = page.getByTestId('candidate-row')
   await expect(outcomes).toHaveCount(47)
   const observed = await outcomes.evaluateAll(rows => rows.map(row => [
-    row.getAttribute('data-row'), row.querySelector('td:nth-child(7)')?.textContent,
+    row.getAttribute('data-row'), [row.getAttribute('data-outcome'), row.getAttribute('data-priority')].filter(Boolean).join('-'),
   ]))
   const known: Record<string, string> = {}
   for (const [label, rows] of Object.entries({
-    'In email': [...expected['Dana Wu'].followUp, ...expected['Dana Wu'].verify, ...expected['Mike Torres'].followUp, ...expected['Mike Torres'].verify],
-    'Held · High': expected.high, 'Held · Medium': expected.medium, 'Held · Low': expected.low,
-    'Within waiting period': expected.below, Closed: expected.closed, 'Extra copy': expected.duplicate,
+    included: [...expected['Dana Wu'].followUp, ...expected['Dana Wu'].verify, ...expected['Mike Torres'].followUp, ...expected['Mike Torres'].verify],
+    'held-high': expected.high, 'held-medium': expected.medium, 'held-low': expected.low,
+    below: expected.below, closed: expected.closed, duplicate: expected.duplicate,
   })) {
     for (const row of rows) known[row] = label
   }
@@ -86,6 +87,17 @@ test('all 47 spreadsheet rows have the expected outcome, including omitted recor
 
 async function openSettings(page: Page) {
   if (!(await page.getByTestId('apply').isVisible())) await page.getByTestId('settings').click()
+}
+
+async function restore(page: Page) {
+  await openSettings(page)
+  await page.getByTestId('reset').click()
+  await page.getByTestId('apply').click()
+}
+
+async function wording(page: Page) {
+  await openSettings(page)
+  await page.getByTestId('wording').click()
 }
 
 test('waiting periods and reusable wording update drafts and are the only saved data', async ({ openApp, page }) => {
@@ -100,7 +112,7 @@ test('waiting periods and reusable wording update drafts and are the only saved 
   await assessment.fill('-1')
   await page.getByTestId('apply').click()
   await expect(page.getByRole('alert').first()).toBeVisible()
-  await expect(page.getByTestId('copy-body')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toBeVisible()
   await assessment.fill('7')
   await page.getByTestId('apply').click()
   await expect(manager(page, 'Dana Wu')).toContainText('Not copied')
@@ -108,14 +120,15 @@ test('waiting periods and reusable wording update drafts and are the only saved 
   expect(await content(page.getByTestId('subject'))).toContain('10 applications')
   await openSettings(page)
   await assessment.fill('9')
+  await wording(page)
   await page.getByTestId('greeting').fill('Good morning')
   await page.getByTestId('apply').click()
   expect(await content(page.getByTestId('body'))).toContain('Good morning Dana Wu,')
   await manager(page,'Mike Torres').click()
   expect(await content(page.getByTestId('body'))).toContain('Good morning Mike Torres,')
   expect(await content(page.getByTestId('subject'))).toContain('4 applications')
-  await page.getByTestId('outcomes-toggle').click()
-  for (const row of [10, 18]) await expect(page.locator(`[data-testid="outcome-row"][data-row="${row}"]`)).toContainText('Held · Low')
+  await page.getByTestId('candidates-tab').click()
+  for (const row of [10, 18]) await expect(page.locator(`[data-testid="candidate-row"][data-row="${row}"]`)).toHaveAttribute('data-priority','low')
   const saved = await page.evaluate(() => ({...localStorage}))
   expect(Object.keys(saved)).toHaveLength(1)
   const [key] = Object.keys(saved)
@@ -129,8 +142,14 @@ test('waiting periods and reusable wording update drafts and are the only saved 
   await expect(page.getByTestId('manager')).toHaveCount(0)
   await openSettings(page)
   await expect(assessment).toHaveValue('9')
+  await wording(page)
   await expect(page.getByTestId('greeting')).toHaveValue('Good morning')
   await page.getByTestId('reset').click()
+  await expect(page.getByTestId('greeting')).toHaveValue('Hi')
+  await page.getByTestId('cancel-settings').click()
+  await expect(page.getByTestId('settings')).toBeFocused()
+  expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe(saved[key])
+  await restore(page)
   expect(await page.evaluate(() => ({...localStorage}))).toEqual({unrelated:'keep'})
   await loadSample(page)
   expect(await content(page.getByTestId('subject'))).toContain('11 applications')
@@ -149,7 +168,7 @@ test('missing storage and denied clipboard leave the preview usable', async ({ p
   await openApp()
   await loadSample(page)
   await expect(page.getByText(/storage is unavailable/i).first()).toBeVisible()
-  await openSettings(page)
+  await wording(page)
   await page.getByTestId('greeting').fill('Hello')
   await page.getByTestId('apply').click()
   const body = await content(page.getByTestId('body'))
@@ -175,7 +194,7 @@ test('an invalid replacement never leaves previous drafts accessible', async ({ 
   await expect(manager(page, 'Steve')).toBeVisible()
   await expect(page.getByTestId('copy-body')).toHaveCount(0)
   await page.getByTestId('held-link').click()
-  await expect(page.getByTestId('review-row')).toHaveCount(1)
+  await expect(page.getByTestId('candidate-row')).toHaveCount(1)
 })
 
 
@@ -193,12 +212,16 @@ test('only unchanged copies survive settings, and reverting cannot resurrect old
   await page.getByTestId('apply').click()
   await expect(manager(page,'Mike Torres')).toContainText('Body copied')
   await expect(manager(page,'Dana Wu')).toContainText('Not copied')
+  await openSettings(page)
   await page.getByTestId('reset').click()
+  await page.getByTestId('apply').click()
   await expect(manager(page,'Dana Wu')).toContainText('Not copied')
   await expect(manager(page,'Mike Torres')).toContainText('Body copied')
+  await wording(page)
   await page.getByTestId('template-subject').fill('Weekly check')
   await page.getByTestId('apply').click()
   await expect(manager(page,'Mike Torres')).toContainText('Body copied')
+  await wording(page)
   await page.getByTestId('greeting').fill('Hello')
   await page.getByTestId('apply').click()
   await expect(manager(page,'Mike Torres')).toContainText('Not copied')
@@ -215,13 +238,13 @@ test('failed writes warn and retain settings in the running page', async ({ open
   })
   await openApp()
   await loadSample(page)
-  await openSettings(page)
+  await wording(page)
   await page.getByTestId('greeting').fill('Welcome')
   await page.getByTestId('apply').click()
   await expect(page.getByText(/may not persist/).first()).toBeVisible()
   await expect(page.getByTestId('body')).toHaveValue(/^Welcome Dana Wu/)
   await page.reload()
-  await openSettings(page)
+  await wording(page)
   await expect(page.getByTestId('greeting')).toHaveValue('Hi')
 })
 
@@ -249,9 +272,9 @@ test('interleaved conflicts stay together across a page boundary', async ({ open
     'Alex,a@example.com,Tech,Blair,Offer Sent,2026-11-25')
   await page.getByTestId('file').setInputFiles(csv([header,...records].join('\n')))
   await page.getByTestId('review-toggle').click()
-  await expect(page.getByTestId('review-row')).toHaveCount(49)
-  await page.getByTestId('review-next').click()
-  expect(await page.getByTestId('review-row').evaluateAll(rows => rows.map(r => r.getAttribute('data-row')))).toEqual(['51','53','52'])
+  await expect(page.getByTestId('candidate-row')).toHaveCount(49)
+  await page.getByLabel('Next page').click()
+  expect(await page.getByTestId('candidate-row').evaluateAll(rows => rows.map(r => r.getAttribute('data-row')))).toEqual(['51','53','52'])
 })
 
 test('native clipboard pastes both messages into a separate local text field', async ({ openApp, page, context }) => {
@@ -262,7 +285,7 @@ test('native clipboard pastes both messages into a separate local text field', a
   await page.getByTestId('file').setInputFiles(sample)
   await expect(page.getByTestId('body')).toBeVisible()
   await page.getByTestId('date').fill(date)
-  await expect(page.getByText(/18 records need review. Five are past their waiting period/)).toBeVisible()
+  await expect(page.getByText(/5 overdue without a manager/)).toBeVisible()
   console.log('Offline open through sample results (automated): ' + Math.round(performance.now()-started) + ' ms')
   const editor = await context.newPage()
   await editor.setContent('<textarea aria-label="Plain text"></textarea>')
@@ -295,10 +318,12 @@ test('a clean week with nothing due has no copy buttons, and malformed rows disp
   await expect(page.getByTestId('copy-body')).toHaveCount(0)
   await page.getByTestId('file').setInputFiles('tests/fixtures/messy.csv')
   await page.getByTestId('review-toggle').click()
-  await expect(page.getByTestId('review-row')).toHaveCount(9)
-  await expect(page.locator('[data-testid="review-row"][data-row="12"]')).toContainText('Ivy Jones')
-  await expect(page.locator('[data-testid="review-row"][data-row="13"]')).toContainText('expected 7')
-  await expect(page.locator('[data-testid="review-row"][data-row="6"]')).toContainText('<script>alert(1)</script>')
+  await expect(page.getByTestId('candidate-row')).toHaveCount(9)
+  for (const [row, text] of [[12,'Ivy Jones'],[13,'expected 7'],[6,'<script>alert(1)</script>']] as const) {
+    await page.getByLabel('Details for row ' + row, {exact:true}).click()
+    await expect(page.locator('#candidate-details-' + row)).toContainText(text)
+  }
+  await page.getByTestId('managers-tab').click()
   await expect(page.getByTestId('body')).not.toHaveValue(/Ivy Jones|Jo King|<script>/)
 })
 
@@ -312,16 +337,17 @@ test('each wait changes only its status, and each wording field changes only its
   await expect(body).toBeVisible()
   const original = await content(body)
   const subject = await content(page.getByTestId('subject'))
-  await openSettings(page)
   for (const status of statuses) {
+    await openSettings(page)
     await field(page,status).fill('8')
     await page.getByTestId('apply').click()
     const included = await content(body)
     statuses.forEach((other,i) => expect(included.includes('Applicant ' + i + ' · Tech')).toBe(other !== status))
-    await page.getByTestId('reset').click()
+    await restore(page)
     await expect(body).toHaveValue(original)
   }
   for (const label of ['Subject prefix','Greeting','Introduction','Sign-off']) {
+    await wording(page)
     const text = 'Custom ' + label + ' $&'
     await page.getByLabel(label, {exact:true}).fill(text)
     await page.getByTestId('apply').click()
@@ -333,9 +359,9 @@ test('each wait changes only its status, and each wording field changes only its
     } else {
       expect(updated).toContain(text)
       expect(head).toBe(subject)
-      expect(updated.match(/Next action:/g)).toHaveLength(6)
+      expect(updated.match(/ · \d+ days?\./g)).toHaveLength(6)
     }
-    await page.getByTestId('reset').click()
+    await restore(page)
   }
 })
 
@@ -357,8 +383,9 @@ test('slow file reads cannot replace a newer import, and reader failure clears t
   await page.getByTestId('file').setInputFiles(sample)
   await expect(manager(page,'Dana Wu')).toBeVisible()
   await page.evaluate(() => document.dispatchEvent(new Event('finish-read')))
-  await page.getByRole('button',{name:'Review excluded records'}).click()
-  await expect(page.getByTestId('review-row')).toHaveCount(18)
+  await page.getByTestId('review-toggle').click()
+  await expect(page.getByTestId('candidate-row')).toHaveCount(18)
+  await page.getByTestId('managers-tab').click()
   await expect(manager(page,'Dana Wu')).toBeVisible()
   await page.getByTestId('file').setInputFiles({...old,name:'unreadable.csv'})
   await expect(page.getByRole('alert')).toContainText(/fresh export|export.*again/i)
@@ -374,15 +401,34 @@ test('manager review shows conflicting owners together without inflating the own
     'Sam,s@example.com,Tech,Mike,Offer Sent,2026-11-01',
     'Joe,j@example.com,Tech,Mike,Offer Sent,',
   ].join('\n')))
-  await expect(page.getByTestId('held-link')).toContainText('1 held record')
+  await expect(page.getByTestId('held-link')).toContainText('1 excluded')
   await page.getByTestId('held-link').click()
-  await expect(page.getByTestId('review-row')).toHaveCount(2)
-  await expect(page.getByTestId('review-row').last()).toContainText('Mike')
-  await expect(page.getByTestId('review-row').last()).toContainText('Hiring Manager differs')
-  await page.getByTestId('all-held').click()
-  await expect(page.getByTestId('review-row')).toHaveCount(3)
+  await expect(page.getByTestId('candidate-row')).toHaveCount(2)
+  await expect(page.getByTestId('candidate-row').last()).toContainText('Mike')
+  await page.getByTestId('row-details').last().click()
+  await expect(page.locator('#candidate-details-3')).toContainText('Hiring Manager differs')
+  await page.getByTestId('filter-manager').selectOption('')
+  await expect(page.getByTestId('candidate-row')).toHaveCount(3)
   await page.getByTestId('file').setInputFiles(csv(header+'\n,,,,,\n\n""\n'))
   await expect(page.getByText('2 empty records contained no values.')).toBeVisible()
   await expect(page.getByText('1 blank line skipped.')).toBeVisible()
   await expect(page.getByTestId('manager')).toHaveCount(0)
+})
+
+test('overdue and unassigned filters explain the sample on a narrow screen', async ({openApp,page}) => {
+  await openApp()
+  await loadSample(page)
+  await page.setViewportSize({width:390,height:844})
+  await page.getByTestId('urgent').click()
+  const rows = page.getByTestId('candidate-row')
+  await expect(rows).toHaveCount(5)
+  await page.getByTestId('filter-priority').selectOption('')
+  await page.getByTestId('filter-manager').selectOption({label:'Unassigned'})
+  await expect(rows).toHaveCount(10)
+  await page.getByTestId('filter-job').selectOption({label:'Electrician'})
+  await page.getByTestId('filter-status').selectOption({label:'Assessment Completed'})
+  await expect(rows).toHaveCount(3)
+  await page.getByTestId('row-details').first().click()
+  await expect(page.getByText('How to fix')).toBeVisible()
+  expect(await page.locator('.candidate-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
