@@ -1,14 +1,18 @@
 # What I would build next
 
-I would watch the office manager work through a Monday export, time the work through the last prepared email and ask which checks were useful or missed. I would compare flagged assessments and interviews with actual contact and booking records before adjusting waits.
+One Monday, I’d sit with the office manager and time the work from download to final draft. We’d check the lists against call records and interview bookings to catch missed follow-ups and unnecessary reminders.
 
-Ten sample Electrician applications lack a hiring manager. Five are due for review. I would confirm who owns them, fix assignments at the source and check that Monday's export includes older open applications.
+In the November 30 sample, five of the ten Electrician applications without a manager already need review. I’d confirm who handles them and fix the assignments in Discovered.
 
 ## Future work under consideration
 
-- [ ] **Weekly history with SQLite.** If managers need to see repeat flags, first try comparing two CSVs in memory. Before saving history locally, confirm a stable application ID, who can access the data and when to delete it. Test whether [SQLite storage](https://sqlite.org/wasm/doc/trunk/persistence.md) works with the offline file.
-- [ ] **Automated manager emails.** Start with reviewed drafts in the company's email system. The CSV has candidate addresses only. Verify manager addresses separately and check each attachment. Before enabling automatic sends, agree on approval, duplicate prevention and how to report failed deliveries. Today's tool sends nothing.
+- [ ] **Weekly history.** Highlight applications on this week’s list that had the same status on last Monday’s list. I’d first check whether Discovered can include an application number so we can match records across weeks.
+- [ ] **Automated manager emails.** The file lists only candidate email addresses. I’d verify each manager’s address first. Once the office manager approves the drafts and attachments, each manager would get just their list. The tool would prevent duplicate sends and flag failed deliveries.
 
-## Reuse across 200 customers
+## What the other 200 customers could reuse
 
-Reuse the CSV checks, application matching, day counts, exclusion explanations, template editor and offline tests. Validate each customer's headings, status meanings, waits, actions and wording against a fictional export with agreed results.
+The same tool can spot duplicates, flag missing details, count days in each status and prepare one list per manager.
+
+Each company can set its own waiting periods and email wording. In the sample, Lena Smith finished her assessment on Friday. She appears on Monday’s list with a two-day wait and stays off it with a five-day wait.
+
+If a company calls that step “Test finished,” I’d let them match it to “Assessment Completed” once during setup.

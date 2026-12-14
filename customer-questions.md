@@ -15,3 +15,9 @@ I’d use these questions to check how you decide who belongs on each hiring man
 6. **How do you handle conflicting entries for the same person and job?** In the sample, Rosa Lopez’s Plumber application shows Interview Scheduled on November 17 and New candidate on November 28. How would you decide which entry to use or whether to set both aside for review?
 
 7. **How do you handle applications with no hiring manager listed?** If ten applications came through unassigned on Monday, who would review them and how would you decide which manager should receive each one?
+
+## Follow-up questions after trying the sample
+
+8. **Where do you check whether someone already called the candidate or booked an interview?** If an interview is on the calendar but the status still says Interview Requested, what should the manager see on Monday’s list?
+
+9. **What do you do when the status date is blank?** Five rows in the sample are missing that date. Where would you look it up, and who checks those applications if you can’t find it?
