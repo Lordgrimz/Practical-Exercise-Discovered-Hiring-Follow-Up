@@ -5,8 +5,8 @@ import { classify } from '../../src/applications'
 import { DEFAULT_THRESHOLDS } from '../../src/rules'
 import type { RecordRow } from '../../src/model'
 import { candidatePages, matchesQuick, overdue, QUICK_FILTERS, quickCounts } from '../../src/ui/paging'
-import { clearScope, DEFAULT_FILTERS, panelCount, removeScope, scopeChips, setFilter, UNASSIGNED } from '../../src/ui/candidateFilters'
-import { dueWithoutManager, reviewIssues, reviewIssueSummary, reviewNextStep } from '../../src/ui/reviewIssues'
+import { candidateScope, clearScope, DEFAULT_FILTERS, panelCount, removeScope, scopeChips, setFilter, UNASSIGNED } from '../../src/ui/candidateFilters'
+import { reviewIssues, reviewIssueSummary, reviewNextStep } from '../../src/ui/reviewIssues'
 
 const bytes = new Uint8Array(readFileSync(new URL('../../sample.csv', import.meta.url)))
 const rows = classify(parseCsv(bytes), '2026-11-30', DEFAULT_THRESHOLDS).rows
@@ -45,9 +45,9 @@ test('sorting by days keeps unknown ages last, ties in source order and conflict
 
 test('action labels say what to check and name the email scope criteria', () => {
   expect(Object.values(QUICK_FILTERS).map(q => [q.label, q.context])).toEqual([
-    ['Check call history', 'Assessment Completed'],
-    ['Check interview booking', 'Interview Requested'],
-    ['Review long waits', 'Any status, more than 7 days'],
+    ['Check call history', 'Assessment completed and past the wait'],
+    ['Check interview booking', 'Interview requested and past the wait'],
+    ['Waiting over 7 days', 'More than 7 days in the current stage'],
   ])
   // "More than 7 days" is strict: a row at exactly 7 days is not a long wait.
   const at = (age: number | null) => ({ outcome: 'included', status: 'New candidate', age } as RecordRow)
@@ -55,35 +55,61 @@ test('action labels say what to check and name the email scope criteria', () => 
   expect(matchesQuick({ ...at(30), outcome: 'held' }, 'over7')).toBe(false)
 })
 
-test('filters stay consistent: an action replaces an outcome, and an issue implies needs review', () => {
-  const held = setFilter(DEFAULT_FILTERS, 'issue', 'manager')
-  expect(held).toMatchObject({ outcome: 'held', issue: 'manager', quick: '' })
-  const calls = setFilter({ ...held, manager: 'Dana Wu', sort: 'desc' }, 'quick', 'calls')
-  expect(calls).toMatchObject({ quick: 'calls', outcome: 'all', issue: '', manager: 'Dana Wu', sort: 'desc' })
-  expect(setFilter(calls, 'outcome', 'included')).toMatchObject({ quick: '', outcome: 'included' })
-  expect(setFilter(held, 'outcome', 'held').issue).toBe('manager')
-  expect(setFilter(held, 'outcome', 'below').issue).toBe('')
-  expect(setFilter(calls, 'quick', '')).toMatchObject({ quick: '', outcome: 'all', manager: 'Dana Wu' })
+const reviewByRow = new Map(rows.filter(row => row.outcome === 'held').map(row => [row, reviewIssues(row)]))
+
+test('priority totals count each record once and follow the search and issue filters', () => {
+  const review = (filters: typeof DEFAULT_FILTERS) => candidateScope(rows, filters, reviewByRow, true)
+  expect(review(DEFAULT_FILTERS).priorities).toEqual({ '': 18, high: 5, medium: 9, low: 4 })
+  const unassigned = setFilter(DEFAULT_FILTERS, 'issue', 'manager')
+  const filters = setFilter(unassigned, 'priority', 'medium')
+  const scope = review(filters)
+  expect(scope.priorities).toEqual({ '': 10, high: 5, medium: 1, low: 4 })
+  expect([...scope.hits].map(row => row.row)).toEqual([45])
+  expect(scope.issues.get('missing-date')).toBe(5)
+  expect(scopeChips(filters)).toContainEqual({ key: 'priority', label: 'Verify details' })
+  expect(panelCount(filters)).toBe(1)
+  expect(removeScope(filters, 'priority')).toEqual(unassigned)
+  expect(review(setFilter(filters, 'search', 'Hana')).priorities).toEqual({ '': 2, high: 2, medium: 0, low: 0 })
+  expect(review(clearScope(filters)).hits.size).toBe(18)
 })
 
-test('active scope lists each filter, removes one at a time and resets without losing the sort', () => {
-  expect(scopeChips(DEFAULT_FILTERS)).toEqual([])
-  expect(panelCount(DEFAULT_FILTERS)).toBe(0)
-  const filters = { ...setFilter(DEFAULT_FILTERS, 'issue', 'missing-date'), due: true, manager: UNASSIGNED, job: 'Electrician', search: ' Omar ', sort: 'asc' as const }
+test('follow-up types and draft statuses replace each other and count alternatives in the current scope', () => {
+  const held = setFilter(DEFAULT_FILTERS, 'outcome', 'held')
+  const calls = setFilter({ ...held, manager: 'Mike Torres', sort: 'desc' }, 'quick', 'calls')
+  expect(calls).toMatchObject({ quick: 'calls', outcome: 'all', manager: 'Mike Torres', sort: 'desc' })
+  const scope = candidateScope(rows, calls, reviewByRow, false)
+  expect(scope.hits.size).toBe(1)
+  expect(scope.counts).toEqual({ calls: 1, bookings: 2, over7: 4 })
+  expect(scope.fieldCounts.manager.get('Dana Wu')).toBe(3)
+  expect(scope.outcomes.get('held')).toBe(rows.filter(row => row.manager === 'Mike Torres' && row.outcome === 'held').length)
+  expect(setFilter(calls, 'outcome', 'included')).toMatchObject({ quick: '', outcome: 'included' })
+  expect(candidateScope(rows, held, reviewByRow, false).hits.size).toBe(18)
+  expect(scopeChips(setFilter(held, 'quick', 'over7'))).toEqual([{ key: 'quick', label: 'Waiting over 7 days' }])
+})
+
+test('review stays limited to held records after clearing row, issue and manager filters', () => {
+  const filters = { ...setFilter(DEFAULT_FILTERS, 'issue', 'missing-date'), manager: UNASSIGNED, search: 'Row 45', sort: 'asc' as const }
+  const scope = candidateScope(rows, filters, reviewByRow, true)
+  expect([...scope.hits].map(row => row.row)).toEqual([45])
+  expect(scope.issues.get('manager')).toBe(1)
   expect(scopeChips(filters)).toEqual([
-    { key: 'outcome', label: 'Needs review' },
-    { key: 'due', label: 'Due without a manager' },
     { key: 'issue', label: 'Missing status date' },
     { key: 'manager', label: 'No manager' },
-    { key: 'job', label: 'Job Electrician' },
-    { key: 'search', label: '“Omar”' },
+    { key: 'search', label: '“Row 45”' },
   ])
-  expect(panelCount(filters)).toBe(4)
-  expect(removeScope(filters, 'outcome')).toMatchObject({ outcome: 'all', issue: '', due: false, manager: UNASSIGNED })
-  expect(removeScope(filters, 'issue')).toMatchObject({ outcome: 'held', issue: '', due: true })
-  expect(removeScope(filters, 'due')).toMatchObject({ outcome: 'held', issue: 'missing-date', due: false })
-  expect(scopeChips(setFilter(filters, 'quick', 'over7'))[0]).toEqual({ key: 'quick', label: 'Review long waits' })
+  expect(panelCount(filters)).toBe(2)
+  expect(removeScope(filters, 'issue')).toMatchObject({ issue: '', manager: UNASSIGNED })
   expect(clearScope(filters)).toEqual({ ...DEFAULT_FILTERS, sort: 'asc' })
+  expect(candidateScope(rows, clearScope(filters), reviewByRow, true).hits).toEqual(new Set(reviewByRow.keys()))
+})
+
+test('row destinations never include another application with the same text in its job title', () => {
+  const target = rows.find(row => row.row === 45)!
+  const other = { ...target, row: 46, job: 'Electrician #45' }
+  const input = [target, other]
+  const issues = new Map(input.map(row => [row, reviewIssues(row)]))
+  const scope = candidateScope(input, { ...DEFAULT_FILTERS, search: '#45' }, issues, true)
+  expect([...scope.hits]).toEqual([target])
 })
 
 test('review order starts with due rows, keeps unknown timing and conflicts together, and ends with waiting rows', () => {
@@ -99,7 +125,7 @@ test('each issue can match a held row once, and summaries omit timing when the s
   const issues = reviewIssues(eli)
   expect(issues).toEqual(['manager', 'missing-date'])
   expect(reviewIssueSummary(eli, issues)).toBe('No hiring manager · Missing status date')
-  expect(reviewNextStep(issues)).toBe('Add missing details')
+  expect(reviewNextStep(issues)).toBe('Assign a hiring manager. Add the status date')
   for (const issue of issues) {
     const matches = candidatePages(rows, row => reviewIssues(row).includes(issue))
     expect([...matches.hits].filter(row => row.name === 'Eli Kim')).toEqual([eli])
@@ -110,9 +136,7 @@ test('each issue can match a held row once, and summaries omit timing when the s
   const weekly = classify(parseCsv(bytes), '2026-11-30', { ...DEFAULT_THRESHOLDS, 'Assessment Completed': 9 })
     .rows.find(row => row.row === 10)!
   expect(summary(weekly)).toBe('No hiring manager · Weekly review')
-  expect(dueWithoutManager(weekly)).toBe(true)
-  expect(dueWithoutManager({ ...weekly, manager: 'Dana Wu' })).toBe(false)
-  expect(dueWithoutManager(eli)).toBe(false)
+  expect(summary({ ...weekly, manager: 'Dana Wu' })).toBe('')
 })
 
 test('review issues cover unusable fields, malformed records and independent issues on conflicts', () => {
@@ -132,5 +156,7 @@ test('review issues cover unusable fields, malformed records and independent iss
     ['manager', 'conflict', 'missing-date'],
     ['conflict'],
   ])
-  expect(report.rows.some(dueWithoutManager)).toBe(false)
+  for (const row of report.rows) {
+    expect(reviewIssueSummary(row, reviewIssues(row))).not.toMatch(/Follow-up due|Weekly review/)
+  }
 })

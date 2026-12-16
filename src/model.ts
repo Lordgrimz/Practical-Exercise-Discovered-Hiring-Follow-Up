@@ -22,13 +22,13 @@ export interface RecordRow {
   job: string
   manager: string
   status: string
-  date: string // original status date
+  date: string // status date as supplied or corrected
   futureDate?: boolean
   raw: string[]
   age: number | null
   wait?: number
   flag?: 'wait' | 'weekly'
-  outcome: 'included' | 'held' | 'below' | 'closed' | 'duplicate' | 'empty'
+  outcome: 'included' | 'held' | 'below' | 'closed' | 'duplicate' | 'empty' | 'superseded'
   priority?: 'high' | 'medium' | 'low'
   reason: string
   action: string

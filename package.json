@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test-zones.mjs",
     "build": "vite build && node scripts/package.mjs",
-    "test:e2e": "playwright test tests/e2e/workflow.spec.ts tests/e2e/candidates.spec.ts",
+    "test:e2e": "playwright test tests/e2e/workflow.spec.ts tests/e2e/candidates.spec.ts tests/e2e/corrections.spec.ts",
     "test:large": "playwright test tests/e2e/large.spec.ts"
   },
   "dependencies": {

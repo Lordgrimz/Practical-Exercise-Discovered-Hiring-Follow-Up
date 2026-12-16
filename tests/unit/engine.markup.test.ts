@@ -6,7 +6,7 @@ import { parseCsv } from '../../src/import'
 import { DEFAULTS } from '../../src/preferences'
 import { DEFAULT_THRESHOLDS } from '../../src/rules'
 import { DEFAULT_FILTERS, scopeChips, setFilter } from '../../src/ui/candidateFilters'
-import { dueWithoutManager, reviewIssues, reviewIssueSummary, reviewNextStep } from '../../src/ui/reviewIssues'
+import { reviewIssues, reviewIssueSummary, reviewNextStep } from '../../src/ui/reviewIssues'
 
 const date = '2026-11-30'
 const header = 'Candidate Name,Email,Job Title,Hiring Manager,Status,Status Date'
@@ -42,15 +42,22 @@ test('lists each marked field once alongside status and date issues and preserve
   expect(row).toMatchObject({
     outcome: 'held', name: '  <b>Dee</b>  ', email: '<b>dee</b>@example.com',
     job: '<!DOCTYPE html>', manager: '<!--Dana-->', age: null,
-    action: 'Correct the Candidate Name, Email, Job Title, Hiring Manager, Status and Status Date in Discovered, then import a fresh export.',
+    action: [
+      'Check why the candidate name contains markup and verify its plain-text value.',
+      'Check why the email contains markup and verify its plain-text value.',
+      'Check why the job title contains markup and verify its plain-text value.',
+      'Check why the hiring manager contains markup and verify its plain-text value.',
+      'Verify the current status against the statuses listed in Settings.',
+      'Confirm when the displayed status began and enter the date in Group fixes.',
+    ].join(' '),
   })
   expect(issues).toEqual(['invalid-date', 'unknown-status', 'invalid-name', 'invalid-email', 'invalid-job', 'invalid-manager'])
   expect(reviewIssueSummary(row, issues)).toBe('Invalid status date · Unknown status · Invalid candidate name · Invalid email · Invalid job title · Invalid hiring manager')
   expect(reviewNextStep(issues)).toBe('Correct the marked fields')
   expect(scopeChips(setFilter(DEFAULT_FILTERS, 'issue', 'invalid-manager'))).toEqual([
-    { key: 'outcome', label: 'Needs review' }, { key: 'issue', label: 'Invalid hiring manager' },
+    { key: 'issue', label: 'Invalid hiring manager' },
   ])
-  expect(dueWithoutManager(row)).toBe(false)
+  expect(issues).not.toContain('manager')
 })
 
 test('holds tag-like values while preserving ordinary comparison, apostrophe and ampersand text', () => {
@@ -78,7 +85,7 @@ test('keeps duplicate, conflict and rejected outcomes for suspicious rows', () =
   expect(rows.map(row => row.outcome)).toEqual(['held', 'duplicate', 'held', 'closed'])
   expect(rows.map(row => row.conflict)).toEqual(['conflict-2', undefined, 'conflict-2', undefined])
   expect(reviewIssues(rows[0])).toEqual(['conflict', 'invalid-name'])
-  expect(rows[0].action).toContain('Correct the Candidate Name and resolve the conflicting records')
+  expect(rows[0].action).toBe('Compare the versions and choose the current record in Group fixes if you can verify it.')
   expect(rows[1].warnings).toContain('Candidate Name contains HTML markup: “<b>Dee</b>”.')
   expect(rows[3].warnings).toContain('Hiring Manager contains HTML markup: “<b>Dana</b>”.')
   expect(groupDraftRows(rows).map(group => [group.manager, group.held.map(row => row.row)])).toEqual([['Dana', [2, 4]]])

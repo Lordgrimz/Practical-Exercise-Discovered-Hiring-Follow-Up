@@ -59,15 +59,15 @@ export function candidatePages(rows: RecordRow[], matches: (row: RecordRow) => b
 /** Actions cover only applications that go into an email this week. */
 export const QUICK_FILTERS = {
   calls: {
-    label: 'Check call history', context: 'Assessment Completed',
+    label: 'Check call history', context: 'Assessment completed and past the wait',
     matches: (row: RecordRow) => row.flag === 'wait' && ruleFor(row.status)?.status === 'Assessment Completed',
   },
   bookings: {
-    label: 'Check interview booking', context: 'Interview Requested',
+    label: 'Check interview booking', context: 'Interview requested and past the wait',
     matches: (row: RecordRow) => row.flag === 'wait' && ruleFor(row.status)?.status === 'Interview Requested',
   },
   over7: {
-    label: 'Review long waits', context: `Any status, more than ${WEEKLY_WAIT} days`,
+    label: `Waiting over ${WEEKLY_WAIT} days`, context: `More than ${WEEKLY_WAIT} days in the current stage`,
     matches: (row: RecordRow) => row.age !== null && row.age > WEEKLY_WAIT,
   },
 } as const

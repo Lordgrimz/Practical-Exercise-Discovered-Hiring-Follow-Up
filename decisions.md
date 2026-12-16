@@ -4,6 +4,8 @@
 
 **December 14, 2026 · Timing revision.** The [research and Monday examples](follow-up-research.md) explain why we changed the original three-day and seven-day assumptions. Gap 1 and the sample expectations below reflect this revision. The [original plan](plan.md) preserves the pre-build baseline.
 
+**December 16, 2026 · Review revision.** Feedback highlighted 18 excluded records and no instructions for resolving them. We kept the eligibility rules, added a dedicated review page and documented the steps for correcting data without access to Discovered. The [verified walkthrough](evidence/latest/README.md) follows the sample from import through correction, export and reopening.
+
 The [exercise instructions](instructions.txt) and [sample export](sample.csv) are unchanged copies of the [original brief](https://docs.google.com/document/d/1gD-sDbaTihce_jH2g2Te5iVoVLyqhkF3r50EL3lOPVw/edit) and [sample spreadsheet](https://docs.google.com/spreadsheets/d/1Dcgg6pNNukLatrwkD9ekg5Cna5KqsZMnXOROBf4lqFY/edit).
 
 See the [glossary](GLOSSARY.md) for the distinction between an application, a follow-up, and a record that needs review.
@@ -34,7 +36,7 @@ The tool uses the supplied CSV alone. It prepares emails **to hiring managers**.
 | 4 · Status meaning | Verify whether an assessment invitation went out before recommending another send. | If Send Assessment reliably means a pending task, recommend sending it. If dispatch is automatic, recommend checking for completion. |
 | 5 · Expected waits | After the configured waiting period (seven days by default), put scheduled interviews and offers under Please verify. Never infer that an interview was missed or an offer expired. | A different Monday reporting rule could change when these entries appear or what the manager is asked to check. |
 | 6 · Conflicting rows | Hold conflicting records together for review and keep different jobs separate. | A reliable rule for identifying the current row could resolve some conflicts and change which applications enter a draft. |
-| 7 · Missing managers | Show active unassigned applications under Records excluded from emails. Never infer a manager from the job title. | An established routing procedure could change the instruction shown to the office manager. |
+| 7 · Missing managers | Show active unassigned applications in Needs review. Never infer a manager from the job title. | An established routing procedure could change the instruction shown to the office manager. |
 
 ## What we chose and why
 
@@ -56,7 +58,7 @@ The main weakness of A is that a sender can paste the wrong list or skip a manag
 
 ## Round 3 · Office manager workflow
 
-**Design B · Manager Inbox.** Use one page for the entire run. Put the CSV picker, reporting date and expandable settings first, followed by the results summary, **Records excluded from emails**, manager drafts, and the data quality summary. At full width, selecting a manager on the left displays their read-only draft on the right. Beside an email window, use a single-column checklist with one expanded draft. Both layouts preserve the selected manager and copy progress. This keeps the recipient visible while the office manager switches between the tool and email.
+**Design B · Manager Inbox.** The office manager starts with the built-in sample or a local CSV. **Managers** shows drafts and the review shortcut. **Candidates** explains source rows. **Needs review** groups excluded records by priority and issue. At full width the manager list sits beside the selected draft. On narrow screens a manager picker opens the selected draft. Both layouts preserve the selection and copy progress.
 
 ### Saved preferences
 
@@ -90,7 +92,7 @@ The status and date show recorded progress only. A missing later status cannot e
 
 ## Gap 2 · Date calculations
 
-Default the reporting date to the office manager's local date and allow changes for historical exports. Show the latest valid status date separately as a reference. Include the selected reporting date in each email.
+Default the reporting date to the office manager's local date and allow changes for historical exports. **Use sample CSV** sets the date to November 30, 2026. Show the latest valid status date separately as a reference. Include the selected reporting date in each email.
 
 Count calendar days from the status date to the reporting date, ignoring time of day. Same day counts as zero. On November 30, Lena Smith's November 27 assessment is three days old and Ivan Santos's November 26 Office Assistant assessment is four days old. Both qualify. Raising Assessment Completed to seven days removes both entries without changing their recorded ages.
 
@@ -133,9 +135,9 @@ Rosa's HVAC Technician application on row 7 remains eligible for Mike's list ind
 
 **December 14 update · Unexpected formatting in the export.** Hold an active application when the candidate name, hiring manager, job title or email contains an HTML tag. Name the affected field in **Issue**. A tagged manager name cannot identify a recipient. Keep the original text available for review and keep the record out of email drafts and manager spreadsheets. Removing tags automatically could change a name or merge unrelated records.
 
-For example, row 6 of the [messy export](tests/fixtures/messy.csv) has both **Invalid candidate name** and **Unknown status**. Fixing the status alone still leaves the name `<b>Dee</b>`. Correct both fields in Discovered, export the CSV again and choose **Replace file**. Normal punctuation such as the apostrophe in O’Neil or the ampersand in A&B is fine.
+For example, row 6 of the [messy export](tests/fixtures/messy.csv) has both **Invalid candidate name** and **Unknown status**. Fixing the status alone still leaves the name `<b>Dee</b>`. Leave it excluded and verify both fields with the person who supplied the file. Normal punctuation such as the apostrophe in O’Neil or the ampersand in A&B is fine.
 
-The other filters are **Invalid hiring manager**, **Invalid job title** and **Invalid email**. If the manager’s name is valid, the application still counts toward that manager’s excluded total. An invalid manager appears only in Candidates. The check looks for literal markup. It leaves encoded text such as `&lt;b&gt;` unchanged and does not verify whether an email address can receive mail.
+The other filters are **Invalid hiring manager**, **Invalid job title** and **Invalid email**. If the manager’s name is valid, the application still counts toward that manager’s excluded total. An invalid manager remains visible for review and cannot receive a draft. The check looks for literal markup. It leaves encoded text such as `&lt;b&gt;` unchanged and does not verify whether an email address can receive mail.
 
 | Issue shown | Next step | November 30 sample |
 | --- | --- | ---: |
@@ -147,13 +149,29 @@ The other filters are **Invalid hiring manager**, **Invalid job title** and **In
 
 Show records due for review first, then records with uncertain timing, then those still waiting. Keep conflicting rows together. A missing or invalid date, unknown status or unresolved conflict prevents a reliable timing label. Use **Weekly review** for a check triggered only by the one-week rule.
 
-**Review 18 excluded** opens the full review list. **5 due without a manager** opens the subset that lacks a manager and meets either timing rule. Hide the second shortcut when that subset is empty. A record with a manager and a missing email can need attention but must stay out of the unassigned count. Recalculate both counts from the current report.
+**Managers** has a single shortcut to **Needs review**. On the sample, **Review 18 excluded** opens all 18 held records with the five urgent unassigned ones first. The count updates after each correction or undo. A link from an individual manager opens only that manager's review, with other versions of a conflict shown for context.
 
-When either shortcut opens Candidates, show the purpose of the list and how to correct the records in Discovered. Replace the email action buttons with these instructions while reviewing exclusions. Keep the active filters visible so the office manager can narrow by issue or return to all records.
+**Candidates** keeps Search and Follow-up type visible. The dropdown covers call history, interview bookings and waits over seven days in draft emails. The counts overlap. More filters holds hiring manager, job title, hiring stage and draft status. Selecting **Needs review** as a draft status opens **Group fixes** with the current search, manager, job and stage. The original Candidates view stays available when returning. Choosing a record's next step opens review for that record.
 
 Show every issue for a row but count that row once. Eli Kim's Electrician application on row 45 lacks both a manager and a date. Ten unassigned rows plus five undated rows therefore represent 14 distinct rows. Four additional conflicting rows bring the review total to 18.
 
-Link each manager's held count to the relevant rows. Keep unassigned records in the global review table. Corrections happen in Discovered, followed by a fresh export and reimport. The app has no assignment, editing or resolution controls for these records and produces no unassigned email draft.
+The priority filters use the same classifications as the review order. **Due now** covers the five high-priority rows, **Verify details** the nine medium-priority rows and **Still waiting** the four low-priority rows. The filters narrow the records available for group fixes. They do not change draft eligibility.
+
+Measure progress against the original file using the current reporting date and waits. Count a row as resolved only when it leaves review. Track added applications separately because a corrected row can be waiting, closed or superseded. **Review summary** and **Download unresolved CSV** cover the entire run, including rows outside the active filters. The unresolved export lists each outstanding row once with its issues and checks. It is a private checklist. The corrected export is the working copy to reopen.
+
+### Group fixes
+
+Link each manager's held count to the relevant rows. Keep unassigned records in the global review table. Let the office manager make confirmed changes to this run without needing access to Discovered.
+
+- Group missing assignments by job and apply an existing or new manager name only to selected records. Never infer an owner or prepare an unassigned email.
+- Accept missing, invalid and future date corrections together. The status date must be a real calendar day on or before the reporting date. Leave unknown dates unresolved.
+- If a correction removes the last clear example of day-first dates, keep previously ambiguous slash dates excluded. The working CSV marks those values with “Unverified date” so opening the copy cannot silently turn them into month-first dates.
+- Compare every distinct version of the same application. Choose one confirmed record or skip the decision. Keep unchosen versions visible as superseded and out of drafts. A chosen record still has to pass all other checks.
+- Keep unknown statuses, malformed records and other unsupported issues visible for review. Preserve their original values.
+
+Recalculate eligibility after each correction or undo. On November 30, a November 28 interview request is exactly two days old and still waiting. A November 27 request qualifies for follow-up. When an email changes after copying, prompt the user to copy it again. Preserve copy progress for unaffected drafts.
+
+Keep edits in memory with the run. **Download corrected CSV** saves a separate working file with extra columns and unresolved rows. Omit superseded versions so the same conflict stays resolved when the file is reopened. Keep the original file intact for reference. The working file contains private data across all managers and is separate from the individual email attachments.
 
 ## Gap 6 · Email generation
 
@@ -239,7 +257,8 @@ Compare automated results with independently calculated expectations. Use focuse
 | Dates | Supported formats give the same age. Missing, impossible, and future dates yield no invented age. |
 | Cleaning | Handle whitespace, capitalization, missing fields, reordered and extra columns, missing headers, and empty or header-only input with clear feedback. |
 | Deduplication | Count equivalent rows once, preserve separate jobs, and hold conflicts. |
-| Exceptions | Verify both shortcuts, issue filters, multiple issues per row and review order. Closed records with missing fields appear in the quality summary only. Valid drafts remain available. |
+| Exceptions | Verify the review shortcut, direct navigation, individual record and manager links, issue filters, multiple issues per row and review order. Closed records with missing fields appear in the quality summary only. Valid drafts remain available. |
+| Corrections | Check assignments limited to selected rows, partial dates, conflict decisions, undo, refreshed drafts and copy reminders. Reopen the corrected CSV and verify that skipped conflicts remain unresolved and superseded versions stay out. Check that the unresolved CSV covers all outstanding questions even with filters active. |
 | Emails | Verify the exact applications, order, required fields, and actions in both sections. No cross-manager entries or empty emails. |
 | Template | Insert a variable at the cursor, switch managers, verify the name, count and date, then compare the preview with the applied draft. Check the example without a CSV, cancellation, a saved prefix and the one-application case. |
 | Data integrity | Reconcile every source row once, even when it has multiple warnings. |

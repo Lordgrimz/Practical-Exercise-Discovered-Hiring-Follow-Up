@@ -20,9 +20,19 @@ The office manager reviews applications and prepares a separate follow-up list f
 
 **Issue** — A reason a record needs correction. One record can have several issues and counts once in the review list.
 
-**Invalid candidate name** — The name contains a formatting tag, such as `<b>Dee</b>`. Check the original name in Discovered and correct it before exporting again.
+**Invalid candidate name** — The name contains a formatting tag, such as `<b>Dee</b>`. Leave the record out of drafts and verify the name with the person who supplied the file.
 
-**Due without a manager** — The subset of excluded records that need a follow-up or weekly check and have no hiring manager. Records with uncertain timing stay in the full review list.
+**Superseded** — Another version of this application was confirmed as current. This version remains visible for reference and stays out of drafts and the corrected CSV.
+
+**Needs review** — The page where the office manager corrects excluded records. Applications due for follow-up or a weekly check appear first.
+
+**Resolved record** — A source row that no longer needs review. A resolved row may enter a draft, stay within the wait, close or become superseded.
+
+**Unresolved CSV** — A private checklist of all outstanding records, including those hidden by filters. Each row says what to check.
+
+**Corrected CSV** — A working copy that includes saved corrections and outstanding records. Open this file to resume work. It omits superseded versions.
+
+**Follow-up type** — A filter in Candidates for checks on applications already in drafts. The same application can qualify for a call or booking check and a long wait.
 
 **Data quality summary** — A record of issues in the export, including missing information on closed **applications** that require no hiring action.
 

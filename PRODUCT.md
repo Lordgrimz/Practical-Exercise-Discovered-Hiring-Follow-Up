@@ -16,7 +16,7 @@ Every Monday an office manager at a home services company reviews a Discovered C
 
 ## Product Purpose
 
-Replace manual spreadsheet sorting and email preparation. The office manager can review exceptions and copy each manager's subject and body. The two-minute sample workflow is a target to test.
+Replace manual spreadsheet sorting and email preparation. The office manager can correct verified details, set aside unresolved questions and copy each manager's subject and body. The two-minute draft preparation target excludes investigating exceptions. Time to verify missing information remains unmeasured.
 
 ## Operating Context
 
@@ -24,13 +24,15 @@ The office manager chooses a reporting date, reviews a weekly export and picks r
 
 ## Capabilities and Constraints
 
-One page handles import, timing rules, visible exceptions, manager-specific read-only drafts and source row explanations. The shared email editor previews the manager, application count and reporting date in context. Save only six waiting periods and the unfilled shared wording when local storage is available. Keep run data in memory. Never transmit the export.
+The standalone file opens with a choice of the built-in sample or a local CSV. Managers shows read-only drafts. Candidates explains every source row. Needs review supports group assignments, inline status dates and side-by-side conflict decisions. The office manager can undo changes, download outstanding questions or save a corrected working copy. The original CSV and Discovered stay unchanged.
+
+The shared email editor previews the manager, application count and reporting date in context. Save only six waiting periods and the unfilled shared wording when local storage is available. Keep run data in memory. Never transmit the export.
 
 [Future work](next-steps.md#future-work-under-consideration) tracks local history and automated manager emails. The current workflow ends with manual review and copying.
 
 ## Evidence on Hand
 
-The [brief](instructions.txt), [decisions](decisions.md), [glossary](GLOSSARY.md) and [sample CSV](sample.csv) define the task. With the [revised waiting periods](follow-up-research.md), the November 30 example has 47 source records, 16 applications in two messages and 18 held records, including five due for review without a manager.
+The [brief](instructions.txt), [decisions](decisions.md), [glossary](GLOSSARY.md) and [sample CSV](sample.csv) define the task. With the [revised waiting periods](follow-up-research.md), the November 30 example has 47 source records, 16 applications in two drafts and 18 held records. The [verified walkthrough](evidence/latest/README.md) shows five due now, nine needing verification and four still waiting.
 
 ## Product Principles
 

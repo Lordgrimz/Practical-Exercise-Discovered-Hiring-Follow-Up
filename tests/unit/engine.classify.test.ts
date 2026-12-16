@@ -51,22 +51,25 @@ describe('classify', () => {
         'Candidate Name contains HTML markup: “<b>Dee</b>”.',
         'Status “<script>alert(1)</script>” is not a recognized status.',
       ],
-      action: 'Correct the Candidate Name and Status in Discovered, then import a fresh export.',
+      action: 'Check why the candidate name contains markup and verify its plain-text value. Verify the current status against the statuses listed in Settings.',
     })
     expect(at(report, 8).reason).toBe('Status Date “2026-02-30” is not a real calendar date.')
     expect(at(report, 9).reason).toBe('Status Date “2026-12-05” is after the reporting date, November 30, 2026.')
     expect(at(report, 10).warnings).toEqual(['Email is blank.', 'Hiring Manager is blank.', 'Status Date is blank.'])
     expect(at(report, 11)).toMatchObject({
       reason: 'Assessment Completed recorded 10 days ago. No later status recorded in this CSV. Hiring Manager is blank.',
-      action: 'Add the missing Hiring Manager in Discovered, then import a fresh export.',
+      action: 'Confirm who owns this application and assign them in Group fixes.',
       warnings: ['Row is missing 1 trailing optional value; treated as blank.', 'Hiring Manager is blank.'],
     })
     expect(at(report, 12)).toMatchObject({ manager: '', name: '', reason: 'Row has 8 values; expected 7. Values may be shifted, so this row is not matched or routed.' })
     expect(at(report, 12).raw).toEqual(['Ivy Jones', 'ivy@example.com', 'Electrician', 'Mike Torres', 'Offer Sent', '2026-11-20', '90', 'EXTRA'])
-    expect(at(report, 13)).toMatchObject({ malformed: true, manager: '', priority: 'medium' })
+    expect(at(report, 13)).toMatchObject({
+      malformed: true, manager: '', priority: 'medium',
+      action: 'Compare this row with the source and check for missing or extra fields.',
+    })
     expect(at(report, 16)).toMatchObject({
       reason: 'Job Title is blank. Status Date “Nov 1 2026” is not in a supported format (YYYY-MM-DD, M/D/YYYY or D Mon YYYY).',
-      action: 'Add the missing Job Title and correct the Status Date in Discovered, then import a fresh export.',
+      action: 'Check the source for the missing job title. Confirm when the displayed status began and enter the date in Group fixes.',
     })
     expect(at(report, 17).age).toBe(29)
     expect(report.notices).toContain('Slash dates are read month first (M/D/YYYY). No slash date in this file confirms the order.')
@@ -115,7 +118,7 @@ describe('classify', () => {
     })
     expect(named(report, 'Unassigned Eight')).toMatchObject({
       outcome: 'held', priority: 'high', flag: 'weekly',
-      action: 'Add the missing Hiring Manager in Discovered, then import a fresh export.',
+      action: 'Confirm who owns this application and assign them in Group fixes.',
     })
     expect(named(report, 'Rejected Eight')).toMatchObject({ outcome: 'closed', age: 8, action: '' })
   })
@@ -152,7 +155,7 @@ describe('classify', () => {
     expect(at(report, 2).reason).toBe('Status Date “25/11/2026” is valid only as day/month/year, but this file is read month first.')
     expect(at(report, 3).reason).toBe('Status Date “05/11/2026” could be month/day or day/month because this file mixes both orders.')
     expect(at(report, 6).warnings).toEqual(['Status Date “26/11/2026” is valid only as day/month/year, but this file is read month first.'])
-    expect(report.notices).toContain('Some slash dates are valid only day first. Those dates, and slash dates that could be read either way, are unusable until corrected in Discovered.')
+    expect(report.notices).toContain('Some slash dates are valid only day first. Confirm those dates and any ambiguous slash dates before entering them in Group fixes.')
   })
 
   it('reads columns in any order and ignores extras', () => {

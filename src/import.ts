@@ -29,7 +29,7 @@ export interface ParsedCsv {
 export const normalizeHeader = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase()
 
 const OPTIONAL = new Set(['assessment score'])
-const FIX = 'Export the file again from Discovered as comma-delimited UTF-8 CSV and select it here.'
+const FIX = 'Check that you have a comma-delimited UTF-8 CSV with application records.'
 
 // Papa accepts one record separator. Normalize mixed exports without rewriting
 // embedded newlines, and distinguish a blank line from an explicit empty field.

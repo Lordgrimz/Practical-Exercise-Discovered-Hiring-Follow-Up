@@ -39,10 +39,6 @@ export function reviewIssues(row: RecordRow): Issue[] {
   return issues
 }
 
-export function dueWithoutManager(row: RecordRow) {
-  return row.outcome === 'held' && !row.manager && !!row.flag
-}
-
 export function compareReviewOrder(a: RecordRow, b: RecordRow) {
   const rank = (row: RecordRow) => row.flag ? 0 : row.wait === undefined ? 1 : 2
   return rank(a) - rank(b)
@@ -61,12 +57,12 @@ export function reviewIssueSummary(row: RecordRow, issues: Issue[]) {
 const fixes: Record<Issue, string> = {
   manager: 'Assign a hiring manager',
   'missing-date': 'Add the status date',
-  conflict: 'Resolve the conflicting records',
-  malformed: 'Fix the CSV row',
+  conflict: 'Compare the versions and confirm which is current',
+  malformed: 'Check the columns against the CSV header',
   'future-date': 'Correct the status date',
   'invalid-date': 'Correct the status date',
   'missing-status': 'Add the status',
-  'unknown-status': 'Correct the status',
+  'unknown-status': 'Confirm the hiring stage with the team',
   name: 'Add the candidate name',
   email: 'Add the email',
   job: 'Add the job title',
@@ -76,13 +72,29 @@ const fixes: Record<Issue, string> = {
   'invalid-manager': 'Correct the hiring manager',
 }
 
-const missing = new Set<Issue>(['manager', 'missing-date', 'missing-status', 'name', 'email', 'job'])
-const markup = new Set<Issue>(['invalid-name', 'invalid-email', 'invalid-job', 'invalid-manager'])
-
 export function reviewNextStep(issues: Issue[]) {
   if (issues.includes('conflict')) return fixes.conflict
-  if (issues.length === 1) return fixes[issues[0]]
-  if (issues.length > 1 && issues.every(issue => missing.has(issue))) return 'Add missing details'
-  if (issues.some(issue => markup.has(issue))) return 'Correct the marked fields'
-  return 'Check the source data'
+  if (issues.length > 1 && issues.some(issue => issue.startsWith('invalid-') && !isDateIssue(issue))) {
+    return 'Correct the marked fields'
+  }
+  return issues.map(issue => fixes[issue]).join('. ')
+}
+
+export function isDateIssue(issue: Issue) {
+  return issue === 'missing-date' || issue === 'invalid-date' || issue === 'future-date'
+}
+
+export function otherIssue(issue: Issue) {
+  return issue !== 'manager' && issue !== 'conflict' && !isDateIssue(issue)
+}
+
+export function otherCheck(issue: Issue) {
+  switch (issue) {
+    case 'malformed': return 'Check the number of columns, quotes and commas against the CSV header.'
+    case 'missing-status': case 'unknown-status': return 'Confirm the exact hiring stage with the hiring team.'
+    case 'email': return 'Confirm the email that identifies this application.'
+    case 'job': return 'Confirm which job this application belongs to.'
+    case 'name': return 'Confirm the candidate’s full name.'
+    default: return 'Ask for plain text without HTML tags in this field.'
+  }
 }

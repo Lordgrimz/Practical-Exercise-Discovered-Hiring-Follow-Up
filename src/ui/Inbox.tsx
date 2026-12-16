@@ -1,16 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, Copy, Inbox as InboxIcon, MailCheck, Search } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, ChevronRight, Copy, Inbox as InboxIcon, MailCheck, Search } from 'lucide-react'
 import type { ManagerDraft } from '../model'
 import { needsSpreadsheet } from '../drafts'
 import { Attachment } from './Attachment'
 import { formatDate, plural } from './format'
 import { candidatePages } from './paging'
-import { reviewIssueSummary, reviewIssues, reviewNextStep } from './reviewIssues'
+import { isDateIssue, otherCheck, otherIssue, reviewIssueSummary, reviewIssues, reviewNextStep, type Issue } from './reviewIssues'
 
 import './Inbox.css'
 
 export type CopyKind = 'subject' | 'body'
-export type Copied = Record<string, Partial<Record<CopyKind, string>>>
+export type Copied = Record<string, { subject?: string; body?: string; recopySubject?: boolean; recopyBody?: boolean }>
 export type CopyIssue = { manager: string; kind: CopyKind } | null
 
 export interface InboxProps {
@@ -35,6 +35,12 @@ function progress(draft: ManagerDraft, copied: Copied) {
 }
 
 function ProgressLabel({ draft, copied }: { draft: ManagerDraft; copied: Copied }) {
+  const entry = copied[draft.manager]
+  if (entry?.recopySubject || entry?.recopyBody) {
+    return <span className="progress recopy"><AlertCircle size={13} aria-hidden />
+      {draft.included.length ? 'Draft changed · Copy again' : 'Previously copied · No email needed'}
+    </span>
+  }
   if (draft.included.length === 0) return <span className="progress muted">No email needed</span>
   const p = progress(draft, copied)
   if (p.subject && p.body) return <span className="progress done"><Check size={13} aria-hidden /> Subject and body copied</span>
@@ -44,6 +50,18 @@ function ProgressLabel({ draft, copied }: { draft: ManagerDraft; copied: Copied 
 }
 
 type DraftProps = Pick<InboxProps, 'copied' | 'copyIssue' | 'onCopy' | 'onShowHeld' | 'date'> & { draft: ManagerDraft }
+
+function reviewGuidance(issues: Issue[]) {
+  const checks: string[] = []
+  if (issues.includes('conflict')) checks.push('Compare versions in Group fixes and choose the current record if you can confirm it.')
+  if (issues.includes('manager')) checks.push('Confirm who owns this application, then assign them in Group fixes.')
+  if (issues.some(isDateIssue)) checks.push('Confirm when the displayed status began and save that date in Group fixes.')
+  for (const issue of issues.filter(otherIssue)) checks.push(otherCheck(issue))
+  if (issues.some(otherIssue)) checks.push('This record stays excluded for now.')
+  else if (issues.length > 1) checks.push('This record needs more than one check.')
+  else if (issues.length) checks.push('The current record will be checked again for email eligibility.')
+  return checks.join(' ')
+}
 
 function ExcludedApplications({ draft, onShowHeld }: Pick<DraftProps, 'draft' | 'onShowHeld'>) {
   const [expanded, setExpanded] = useState(false)
@@ -58,7 +76,7 @@ function ExcludedApplications({ draft, onShowHeld }: Pick<DraftProps, 'draft' | 
         {draft.held.length.toLocaleString()} excluded
       </button>
       <button type="button" className="link-btn" data-testid="held-link" onClick={() => onShowHeld(draft.manager)}>
-        View in Candidates
+        View in Needs review
       </button>
     </div>
     <div id="excluded-preview" hidden={!expanded}>
@@ -69,14 +87,14 @@ function ExcludedApplications({ draft, onShowHeld }: Pick<DraftProps, 'draft' | 
               const issues = reviewIssues(row)
               return <li key={row.row}>
                 <strong>{row.name || `Unnamed candidate (row ${row.row})`}</strong>
-                {row.status && <span className="exclusion-status">{row.status}</span>}
+                <span className="exclusion-status">{[row.status, row.job, `Row ${row.row}`, row.date, row.manager].filter(Boolean).join(' · ')}</span>
                 <p>{reviewIssueSummary(row, issues)}</p>
-                <p>{reviewNextStep(issues)}</p>
+                <p>{reviewNextStep(issues)}. {reviewGuidance(issues)}</p>
               </li>
             })}
           </ul>
         </div>
-        {remaining > 0 && <p className="exclusion-more">{remaining.toLocaleString()} more in Candidates</p>}
+        {remaining > 0 && <p className="exclusion-more">{remaining.toLocaleString()} more in Needs review</p>}
       </>}
     </div>
   </section>
@@ -112,6 +130,7 @@ function DraftContent({ draft, copied, copyIssue, onCopy, date, onView, onClose,
   const subjectRef = useRef<HTMLTextAreaElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const p = progress(draft, copied)
+  const { recopySubject, recopyBody } = copied[draft.manager] ?? {}
   const issue = copyIssue?.manager === draft.manager ? copyIssue.kind : null
   const hasDraft = draft.included.length > 0
 
@@ -130,15 +149,18 @@ function DraftContent({ draft, copied, copyIssue, onCopy, date, onView, onClose,
             {onClose && <button type="button" className="btn btn-secondary" autoFocus onClick={onClose}>Close</button>}
             <button type="button" className={p.subject ? 'btn btn-secondary copied' : 'btn btn-secondary'} data-testid={prefix + 'copy-subject'} onClick={() => onCopy('subject', draft, subjectRef.current)}>
               {p.subject ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
-              {p.subject ? 'Subject copied' : 'Copy subject'}
+              {p.subject ? 'Subject copied' : recopySubject ? 'Copy subject again' : 'Copy subject'}
             </button>
             <button type="button" className={p.body ? 'btn btn-primary copied' : 'btn btn-primary'} data-testid={prefix + 'copy-body'} onClick={() => onCopy('body', draft, bodyRef.current)}>
               {p.body ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
-              {p.body ? 'Body copied' : 'Copy body'}
+              {p.body ? 'Body copied' : recopyBody ? 'Copy body again' : 'Copy body'}
             </button>
           </div>
         )}
       </header>
+      {(recopySubject || recopyBody) && <p className="draft-recopy" role="status">
+        {hasDraft ? 'This draft changed. Copy the updated text again.' : 'The previously copied draft is no longer needed for this reporting date.'}
+      </p>}
       {children}
       {issue && (
         <p className="copy-issue" role="alert">

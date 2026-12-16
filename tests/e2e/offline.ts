@@ -51,7 +51,7 @@ export async function loadSample(page: Page) {
 export async function openFilters(page: Page) {
   const toggle = page.getByTestId('filters-toggle')
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
-  await expect(page.getByTestId('filter-outcome')).toBeVisible()
+  await expect(page.getByTestId('filter-manager')).toBeVisible()
 }
 
 export function content(locator: Locator) {

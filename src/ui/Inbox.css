@@ -106,6 +106,8 @@
 }
 .inbox .progress.done { color: #21734e; }
 .inbox .progress.partial { color: var(--text-2); }
+.inbox .progress.recopy { color: var(--amber); }
+.inbox .progress.recopy svg { flex: none; }
 .inbox .no-results { padding: 20px 16px; color: var(--text-2); }
 .inbox .draft, .inbox .draft-fields {
   display: flex;
@@ -183,6 +185,7 @@
 .inbox .exclusion-status { color: var(--text-2); font-weight: 600; }
 .inbox .exclusion-more { margin-top: 4px; color: var(--text-2); }
 .inbox .copy-issue { padding: 10px var(--gutter); color: #864d00; background: #fff7e6; }
+.inbox .draft-recopy { padding: 8px var(--gutter); color: var(--amber); background: var(--amber-bg); }
 .inbox .draft-fields { flex: 1; padding: 0 var(--gutter); }
 .inbox .draft-fields:has(.attachment) { overflow-y: auto; overscroll-behavior: contain; }
 .inbox .draft-fields:has(.attachment) > * { flex: none; }

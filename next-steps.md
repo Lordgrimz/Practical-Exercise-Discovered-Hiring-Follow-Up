@@ -1,18 +1,15 @@
-# What I would build next
+# What I’d build next for Monday mornings
 
-One Monday, I’d sit with the office manager and time the work from download to final draft. We’d check the lists against call records and interview bookings to catch missed follow-ups and unnecessary reminders.
-
-In the November 30 sample, five of the ten Electrician applications without a manager already need review. I’d confirm who handles them and fix the assignments in Discovered.
+Which takes longer on Monday, preparing the emails or tracking down missing details? I’d sit with you one morning and time each task. In the sample, five Electrician applications need attention now, but the manager’s name is blank on all five. I’d watch how you find the right manager and check whether anyone has already called or booked an interview.
 
 ## Future work under consideration
 
-- [ ] **Weekly history.** Highlight applications on this week’s list that had the same status on last Monday’s list. I’d first check whether Discovered can include an application number so we can match records across weeks.
-- [ ] **Automated manager emails.** The file lists only candidate email addresses. I’d verify each manager’s address first. Once the office manager approves the drafts and attachments, each manager would get just their list. The tool would prevent duplicate sends and flag failed deliveries.
+**Show what changed since last Monday.** I’d let you open both weeks’ files together and see which applications are new, which moved forward and which still need attention. That would save you from comparing spreadsheets line by line. First, I’d check whether Discovered can include an application number so we can tell two applications from the same person apart.
+
+**Send the emails you approve.** If copying takes the most time, I’d tackle this first. You’d check each recipient, message and attachment before sending the batch. If one email failed, you could retry just that one. We’d need verified manager addresses because the export only lists candidate addresses.
 
 ## What the other 200 customers could reuse
 
-The same tool can spot duplicates, flag missing details, count days in each status and prepare one list per manager.
+The same tool can flag duplicates and missing details, then prepare a separate draft for each manager. Teams can already choose their wording and waiting periods. A Friday assessment appears on Monday’s list with a two-day wait. With a five-day wait, it stays off that list.
 
-Each company can set its own waiting periods and email wording. In the sample, Lena Smith finished her assessment on Friday. She appears on Monday’s list with a two-day wait and stays off it with a five-day wait.
-
-If a company calls that step “Test finished,” I’d let them match it to “Assessment Completed” once during setup.
+I’d also let teams match their own stage names once during setup. A team that calls a completed assessment “Test finished” could keep using that wording without editing the spreadsheet every Monday.

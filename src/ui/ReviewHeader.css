@@ -1,0 +1,36 @@
+.review-actions, .progress-line, .priority-strip, .summary-counts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.progress-panel { padding: 14px 16px; margin-bottom: 14px; }
+.progress-line { color: var(--text-2); font-size: 14px; gap: 6px 18px; }
+.progress-line strong { color: var(--text); font-size: 15px; }
+.progress-line button { margin-left: auto; }
+.progress-track { height: 7px; background: var(--surface-2); border-radius: 8px; margin-top: 12px; overflow: hidden; }
+.progress-track div { height: 100%; background: var(--accent); border-radius: 8px; transition: width .2s; }
+.review-summary { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.review-summary p { color: var(--text-2); margin-top: 5px; }
+.summary-counts { gap: 14px 36px; margin: 14px 0; font-size: 13px; }
+.summary-counts strong { font-size: 19px; display: block; }
+.priority-strip { gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.priority-strip button { font-size: 13px; color: var(--text-2); background: transparent; border: 0; border-radius: 5px; padding: 5px 10px; min-height: 29px; cursor: pointer; font-weight: 550; }
+.priority-strip b { margin-left: 3px; font-weight: 650; }
+.priority-strip button:hover { background: var(--surface-2); }
+.priority-strip button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
+.priority-strip button:before, .when:before { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 2px; background: var(--dot); }
+[data-level=high] { --dot: #d97706; }
+[data-level=medium] { --dot: #6366d2; }
+[data-level=low] { --dot: #9198a8; }
+.priority-strip button[data-level]:not([data-level=""]):before, .when:before { content: ''; }
+@media (max-width: 1030px) {
+  .priority-strip { order: 3; flex-basis: 100%; }
+  .priority-strip button { flex: 1 1 auto; }
+  .candidates .candidate-review-context { gap: 8px; }
+}
+@media (max-width: 650px) {
+  .priority-strip { display: grid; grid-template-columns: 1fr 1fr; }
+  .candidates .candidate-toolbar:has(.priority-strip) .candidate-search { flex: 1 1 135px; }
+  .candidate-toolbar:has(.priority-strip) .candidate-filters-toggle { padding-inline: 7px; }
+  .priority-strip button { padding: 5px; font-size: 12.5px; }
+  .progress-line button { margin-left: 0; }
+  .review-actions { gap: 5px; }
+  .review-actions .btn { font-size: 12.5px; padding: 0 7px; }
+}
+.excluded-title { margin-top: 20px; }

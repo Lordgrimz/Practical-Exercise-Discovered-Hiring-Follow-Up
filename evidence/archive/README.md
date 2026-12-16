@@ -4,6 +4,10 @@
 
 These screenshots, timings and counts reflect earlier versions of the tool.
 
+## December 14 · Formatting checks before in-app corrections
+
+The [December 14 report](2026-12-14/README.md) and [test output](2026-12-14/tests.txt) cover tagged fields and the earlier two-shortcut inbox. The [current workflow](../latest/README.md) adds a dedicated review page and in-app corrections.
+
 ## December 14 · Email editor before the formatting checks
 
 [Sample](editor-sample.png) · [Email preview](editor-preview.png) · [Issue counts](editor-issues.png) · [Mobile](editor-mobile.png) · [Clean export](editor-clean.png) · [Messy export](editor-messy.png) · [Excluded rows](editor-fixes.png)

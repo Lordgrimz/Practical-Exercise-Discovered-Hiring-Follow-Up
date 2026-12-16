@@ -23,7 +23,15 @@ const APPLICATION_FIELDS: ApplicationField[] = ['name', 'email', 'job', 'manager
 // Match tag-like text, declarations and comment/CDATA openers, while allowing comparisons and ampersands.
 const HTML_MARKUP = /<(?:\/?[a-z][\w:.-]*(?:[\s/](?:[^<>"']|"[^"]*"|'[^']*')*)?>|!--|![a-z][^<>]*>|!\[cdata\[|\?[a-z][^<>]*>)/i
 
+export function hasApplicationMarkup(text: string): boolean {
+  return HTML_MARKUP.test(normalizeText(text))
+}
+
 export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds): Report {
+  return analyzeApplications(parsed, date, thresholds).report
+}
+
+export function analyzeApplications(parsed: ParsedCsv, date: string, thresholds: Thresholds) {
   const reporting = parseIso(date)
   if (!reporting) throw new Error(`Reporting date “${date}” is not a valid YYYY-MM-DD calendar date.`)
   const today = dayNumber(reporting)
@@ -42,7 +50,8 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
   const raws = data.map((r) => readDate(r.values.date))
   const formats = new Map<string, number>()
   let monthFirstEvidence: string | null = null
-  let dayFirstOnly = false
+  const dayFirstRows = new Set<number>()
+  const ambiguousRows = new Set<number>()
   raws.forEach((raw, i) => {
     if (raw.kind === 'date' || raw.kind === 'impossible') bump(formats, raw.format)
     if (raw.kind !== 'slash') return
@@ -50,7 +59,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     const validMonthFirst = isValidDate({ y: raw.y, m: raw.a, d: raw.b })
     const validDayFirst = isValidDate({ y: raw.y, m: raw.b, d: raw.a })
     if (validMonthFirst && !validDayFirst && !monthFirstEvidence) monthFirstEvidence = collapse(data[i].values.date)
-    if (!validMonthFirst && validDayFirst) dayFirstOnly = true
+    if (!validMonthFirst && validDayFirst) dayFirstRows.add(data[i].row)
   })
 
   const notices = [...parsed.notices]
@@ -62,8 +71,8 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
       ? `Slash dates are read month first (M/D/YYYY), as ${monthFirstEvidence} confirms.`
       : 'Slash dates are read month first (M/D/YYYY). No slash date in this file confirms the order.')
   }
-  if (dayFirstOnly) {
-    notices.push('Some slash dates are valid only day first. Those dates, and slash dates that could be read either way, are unusable until corrected in Discovered.')
+  if (dayFirstRows.size) {
+    notices.push('Some slash dates are valid only day first. Confirm those dates and any ambiguous slash dates before entering them in Group fixes.')
   }
 
   const resolve = (value: string, i: number): DateResult => {
@@ -78,7 +87,8 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
       case 'slash': {
         const validMonthFirst = isValidDate({ y: raw.y, m: raw.a, d: raw.b })
         if (!validMonthFirst) return { ok: false, issue: `Status Date ${shown} is valid only as day/month/year, but this file is read month first.` }
-        if (dayFirstOnly && raw.a !== raw.b && raw.b <= 12) {
+        if (dayFirstRows.size && raw.a !== raw.b && raw.b <= 12) {
+          ambiguousRows.add(data[i].row)
           return { ok: false, issue: `Status Date ${shown} could be month/day or day/month because this file mixes both orders.` }
         }
         cal = { y: raw.y, m: raw.a, d: raw.b }
@@ -104,7 +114,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
         priority: 'medium',
         malformed: true,
         reason: `Row has ${rec.raw.length} ${plural(rec.raw.length, 'value')}; expected ${rec.expected}. Values may be shifted, so this row is not matched or routed.`,
-        action: 'Fix the row in Discovered, then import a fresh export.',
+        action: 'Compare this row with the source and check for missing or extra fields.',
         warnings: [`Malformed row: ${rec.raw.length} values instead of ${rec.expected}.`],
       }))
       continue
@@ -122,7 +132,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
       date: v.date,
       warnings: [...rec.warnings],
     })
-    const invalidFields = APPLICATION_FIELDS.filter(field => HTML_MARKUP.test(norm[field]))
+    const invalidFields = APPLICATION_FIELDS.filter(field => hasApplicationMarkup(v[field]))
     if (invalidFields.length) {
       row.invalidFields = invalidFields
       for (const field of invalidFields) row[field] = v[field]
@@ -142,12 +152,17 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
   // Group by email + job; mark extra identical copies first.
   const groups = new Map<string, Map<string, Item>>()
   const singles: Item[][] = []
+  const copies = new Map<number, number[]>()
   for (const item of items) {
     if (item.key === null) { singles.push([item]); continue }
     const group = groups.get(item.key) ?? new Map<string, Item>()
     groups.set(item.key, group)
     const original = group.get(item.signature)
     if (original) {
+      const originalRow = original.row.row
+      const related = copies.get(originalRow)
+      if (related) related.push(item.row.row)
+      else copies.set(originalRow, [item.row.row])
       item.row.warnings.push(...fieldIssues(item).issues)
       Object.assign(item.row, {
         outcome: 'duplicate',
@@ -178,9 +193,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
         priority: 'medium',
         conflict,
         reason: `Rows ${rowList} conflict for this application: ${differ} ${differ.includes(',') ? 'differ' : 'differs'}. No row is chosen automatically.`,
-        action: g.row.invalidFields
-          ? `Correct the ${joinAnd(g.row.invalidFields.map(f => FIELD_LABELS[f]))} and resolve the conflicting records in Discovered, then import a fresh export.`
-          : 'Correct the application in Discovered so one current record remains, then import a fresh export.',
+        action: 'Compare the versions and choose the current record in Group fixes if you can verify it.',
       })
       g.row.warnings.push(`Conflicting application starting at row ${group[0].row.row} (${group.length} records).`)
       for (const issue of fieldIssues(g).issues) g.row.warnings.push(issue)
@@ -194,7 +207,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
 
   function decide(item: Item) {
     if (item.norm.status === REJECTED) { close(item); return }
-    const { issues, missing, wrong, blocking } = fieldIssues(item)
+    const { issues, checks, blocking } = fieldIssues(item)
     const rule = ruleFor(item.norm.status)
     const row = item.row
     if (rule && row.age !== null) {
@@ -208,11 +221,7 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
     if (issues.length) {
       row.outcome = 'held'
       row.warnings.push(...issues)
-      const parts = [
-        missing.length ? `add the missing ${joinAnd(missing)}` : '',
-        wrong.length ? `correct the ${joinAnd(wrong)}` : '',
-      ].filter(Boolean)
-      row.action = `${capital(joinAnd(parts))} in Discovered, then import a fresh export.`
+      row.action = checks.join(' ')
       if (blocking || !rule || row.age === null) {
         row.priority = 'medium'
         row.reason = issues.join(' ')
@@ -234,38 +243,51 @@ export function classify(parsed: ParsedCsv, date: string, thresholds: Thresholds
 
   function fieldIssues(item: Item) {
     const issues: string[] = []
-    const missing: string[] = []
-    const wrong: string[] = []
+    const checks: string[] = []
     let blocking = false
     for (const f of APPLICATION_FIELDS) {
-      if (!item.norm[f]) { issues.push(`${FIELD_LABELS[f]} is blank.`); missing.push(FIELD_LABELS[f]) }
+      if (!item.norm[f]) {
+        issues.push(`${FIELD_LABELS[f]} is blank.`)
+        checks.push(f === 'manager'
+          ? 'Confirm who owns this application and assign them in Group fixes.'
+          : `Check the source for the missing ${FIELD_LABELS[f].toLowerCase()}.`)
+      }
       else if (item.row.invalidFields?.includes(f)) {
         issues.push(`${FIELD_LABELS[f]} contains HTML markup: “${item.row[f]}”.`)
-        wrong.push(FIELD_LABELS[f])
+        checks.push(`Check why the ${FIELD_LABELS[f].toLowerCase()} contains markup and verify its plain-text value.`)
         blocking = true
       }
     }
     if (!item.norm.status) {
-      issues.push('Status is blank.'); missing.push('Status'); blocking = true
+      issues.push('Status is blank.')
+      checks.push('Check the source for the current application status.')
+      blocking = true
     } else if (item.norm.status !== REJECTED && !ruleFor(item.norm.status)) {
-      issues.push(`Status “${item.row.status}” is not a recognized status.`); wrong.push('Status'); blocking = true
+      issues.push(`Status “${item.row.status}” is not a recognized status.`)
+      checks.push('Verify the current status against the statuses listed in Settings.')
+      blocking = true
     }
     if (!item.date.ok) {
       issues.push(item.date.issue)
-      ;(item.norm.date ? wrong : missing).push('Status Date')
+      checks.push('Confirm when the displayed status began and enter the date in Group fixes.')
       blocking = true
     }
-    return { issues, missing, wrong, blocking }
+    return { issues, checks, blocking }
   }
 
   const latest = items.reduce<number | null>((max, i) => (i.date.ok ? Math.max(max ?? -Infinity, dayNumber(i.date.date)) : max), null)
   const latestItem = latest === null ? undefined : items.find((i) => i.date.ok && dayNumber(i.date.date) === latest)
 
   return {
-    rows,
-    latest: latestItem && latestItem.date.ok ? toIso(latestItem.date.date) : null,
-    notices,
-    blanks: parsed.blanks,
+    report: {
+      rows,
+      latest: latestItem && latestItem.date.ok ? toIso(latestItem.date.date) : null,
+      notices,
+      blanks: parsed.blanks,
+    } satisfies Report,
+    copies,
+    dayFirstRows,
+    ambiguousRows,
   }
 }
 
@@ -291,8 +313,4 @@ function listRows(rows: number[]): string {
 function joinAnd(parts: string[]): string {
   if (parts.length <= 1) return parts.join('')
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
-}
-
-function capital(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
 }

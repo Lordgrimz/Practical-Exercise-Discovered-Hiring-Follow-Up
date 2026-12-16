@@ -11,7 +11,7 @@ const plural = (n: number, word: string) => `${countLabel(n)} ${word}${n === 1 ?
 
 /** Keep exclusions visible to a known manager even when other fields need correction. */
 function reliableManager(row: RecordRow): string {
-  if (row.outcome === 'empty' || row.invalidFields?.includes('manager')) return ''
+  if (row.outcome === 'empty' || row.outcome === 'superseded' || row.invalidFields?.includes('manager')) return ''
   if (row.malformed) return ''
   return normalizeText(row.manager)
 }

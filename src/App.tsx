@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { AlertCircle, CalendarDays, FileSpreadsheet, FileUp, Loader2, Mail, Settings2, Users, ChevronRight } from 'lucide-react'
+import { AlertCircle, CalendarDays, Download, FileSpreadsheet, FileUp, Loader2, Mail, RotateCcw, Settings2, Users, ChevronRight } from 'lucide-react'
 import './App.css'
-import type { ManagerDraft, Preferences, Report } from './model'
+import sampleCsv from '../sample.csv?raw'
+import type { ManagerDraft, Preferences } from './model'
 import { parseCsv, type ParsedCsv } from './import'
-import { classify } from './applications'
+import { correctedCsv, reviewReports, type Correction } from './corrections'
 import { makeDrafts } from './drafts'
 import { loadPreferences, resetPreferences, savePreferences } from './preferences'
 import { plural } from './ui/format'
@@ -12,18 +13,23 @@ import { useMediaQuery } from './ui/hooks'
 import { Inbox, type Copied, type CopyIssue, type CopyKind } from './ui/Inbox'
 import { Settings } from './ui/Settings'
 import { Candidates } from './ui/Tables'
+import type { ReviewScope } from './ui/candidateFilters'
 import { RecordBreakdown, tally } from './ui/Report'
 
 type Loaded = { name: string; parsed: ParsedCsv }
+const noCorrections: Correction[] = []
 
-type View = 'managers' | 'candidates'
-interface Destination {
-  outcome: 'all' | 'held'
-  manager: string
-  due: boolean
-  revision: number
+function describeChange(change: Correction) {
+  switch (change.kind) {
+    case 'manager': return `Assigned ${plural(change.rows.length, 'row')} to ${change.manager}`
+    case 'dates': return `Saved ${plural(Object.keys(change.dates).length, 'status date')}`
+    case 'conflict': return `Kept row ${change.keep} as current and superseded the other versions`
+  }
 }
-const initialDestination: Destination = {outcome: 'all', manager: '', due: false, revision: 0}
+
+type CandidateView = 'candidates' | 'review'
+type View = 'managers' | CandidateView
+const initialDestination: ReviewScope & { revision: number } = { revision: 0 }
 
 /** Fallback when the clipboard is blocked: select the text so Ctrl+C copies it, with formatting for a preview. */
 function selectField(field: HTMLElement | null) {
@@ -42,9 +48,14 @@ export default function App() {
   const [view, setView] = useState<View>('managers')
   const [destination, setDestination] = useState(initialDestination)
   const [jump, setJump] = useState(0)
-  const [visited, setVisited] = useState(false)
+  const [candidateView, setCandidateView] = useState<CandidateView | null>(null)
 
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [replacement, setReplacement] = useState<Loaded | null>(null)
+  const [changes, setChanges] = useState(noCorrections)
+  const [downloaded, setDownloaded] = useState(noCorrections)
+  const [downloadError, setDownloadError] = useState('')
+  const replacementDialog = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [importError, setImportError] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -57,17 +68,20 @@ export default function App() {
   const narrow = useMediaQuery('(max-width: 880px)')
   const importToken = useRef(0)
   const runToken = useRef(0)
-
+  const previousChanges = useRef(changes)
+  const hasUnsavedChanges = changes.length > 0 && changes !== downloaded
+  const hasUnsavedChangesRef = useRef(hasUnsavedChanges)
+  hasUnsavedChangesRef.current = hasUnsavedChanges
 
   const dateValid = parseIso(date) !== null
-  const derived = useMemo((): { report: Report | null; error: string } => {
+  const derived = useMemo(() => {
     if (!loaded || !dateValid) return { report: null, error: '' }
     try {
-      return { report: classify(loaded.parsed, date, preferences.thresholds), error: '' }
+      return { ...reviewReports(loaded.parsed, date, preferences.thresholds, changes), error: '' }
     } catch (e) {
       return { report: null, error: e instanceof Error ? e.message : 'The records could not be classified.' }
     }
-  }, [loaded, date, dateValid, preferences.thresholds])
+  }, [loaded, date, dateValid, preferences.thresholds, changes])
   const report = derived.report
 
   const drafts = useMemo<ManagerDraft[]>(
@@ -79,23 +93,47 @@ export default function App() {
 
   // A later reset must never revive a copy made before a draft changed.
   useEffect(() => {
+    const trackRecopy = previousChanges.current !== changes
+    previousChanges.current = changes
     setCopied(previous => {
+      const currentDrafts = new Map(drafts.map(draft => [draft.manager, draft]))
       if (!Object.keys(previous).length) return previous
-      const current: Copied = {}
-      for (const { manager, subject, body } of drafts) {
-        const entry = previous[manager]
-        if (!entry || !body) continue
-        current[manager] = {
-          subject: entry.subject === subject ? subject : undefined,
-          body: entry.body === body ? body : undefined,
+      const current: Copied = Object.create(null)
+      for (const [manager, entry] of Object.entries(previous)) {
+        const draft = currentDrafts.get(manager)
+        const subject = draft?.subject === entry.subject ? entry.subject : undefined
+        const body = draft?.body === entry.body ? entry.body : undefined
+        const recopySubject = entry.recopySubject || (trackRecopy && entry.subject !== undefined && subject === undefined)
+        const recopyBody = entry.recopyBody || (trackRecopy && entry.body !== undefined && body === undefined)
+        if (subject !== undefined || body !== undefined || recopySubject || recopyBody) {
+          current[manager] = { subject, body, recopySubject, recopyBody }
         }
       }
       return current
     })
-  }, [drafts])
+  }, [changes, drafts])
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [hasUnsavedChanges])
+
+  useEffect(() => {
+    if (replacement && !replacementDialog.current?.open) replacementDialog.current?.showModal()
+  }, [replacement])
 
   const t = useMemo(() => (report ? tally(report.rows) : null), [report])
   const ready = drafts.filter((d) => d.included.length > 0).length
+  const removedDrafts = useMemo(() => {
+    const managers = new Set(drafts.map(draft => draft.manager))
+    return Object.entries(copied).filter(([manager, entry]) => !managers.has(manager) && (entry.recopySubject || entry.recopyBody))
+      .map(([manager]) => manager)
+  }, [copied, drafts])
 
   const active = drafts.find((d) => d.manager === selected)
     ?? drafts.find((d) => d.included.length > 0)
@@ -105,7 +143,7 @@ export default function App() {
   function switchView(next: View, focusId?: string) {
     setView(next)
     setCopyIssue(null)
-    if (next === 'candidates') setVisited(true)
+    if (next !== 'managers') setCandidateView(next)
     if (focusId) requestAnimationFrame(() => {
       const target = document.getElementById(focusId)
       target?.focus({ preventScroll: true })
@@ -113,9 +151,9 @@ export default function App() {
     })
   }
 
-  function showHeld(manager = '', due = false) {
-    setDestination(prev => ({outcome: 'held', manager, due, revision: prev.revision + 1}))
-    switchView('candidates', 'candidate-review-title')
+  function showReview(scope: ReviewScope = {}) {
+    setDestination(prev => ({ ...scope, revision: prev.revision + 1 }))
+    switchView('review', 'candidate-review-title')
   }
 
   function showManager(manager: string) {
@@ -131,30 +169,85 @@ export default function App() {
     setAnnouncement('')
   }
 
+  function closeReplacement() {
+    replacementDialog.current?.close()
+    setReplacement(null)
+    setDownloadError('')
+  }
+
+  function startRun(next: Loaded | null) {
+    clearRun()
+    setLoaded(next)
+    setChanges(noCorrections)
+    setDownloaded(noCorrections)
+    setSelected('')
+    setView('managers')
+    setCandidateView(null)
+    setDestination(initialDestination)
+    closeReplacement()
+  }
+
   async function importFile(file: File | undefined) {
     if (!file) return
     const token = ++importToken.current
-    clearRun()
-    setLoaded(null)
-    setSelected('')
-    setView('managers')
-    setVisited(false)
-    setDestination(initialDestination)
     setImportError('')
     setBusy(true)
     try {
       const bytes = new Uint8Array(await file.arrayBuffer().catch(() => {
-        throw new Error('The file could not be read. Save a fresh export from Discovered and select it again.')
+        throw new Error('The file could not be read. Check that the CSV is available on this device and select it again.')
       }))
       if (token !== importToken.current) return
       const parsed = parseCsv(bytes)
       if (token !== importToken.current) return
-      setLoaded({ name: file.name, parsed })
+      const next = { name: file.name, parsed }
+      if (hasUnsavedChangesRef.current) setReplacement(next)
+      else startRun(next)
     } catch (e) {
       if (token !== importToken.current) return
+      if (!hasUnsavedChangesRef.current) startRun(null)
       setImportError(e instanceof Error ? e.message : 'The file could not be read.')
     } finally {
       if (token === importToken.current) setBusy(false)
+    }
+  }
+
+  function correct(change: Correction) {
+    runToken.current++
+    setCopyIssue(null)
+    setDownloadError('')
+    setChanges(previous => [...previous, change])
+    setAnnouncement(`${describeChange(change)}. Drafts and counts updated.`)
+  }
+
+  function undo() {
+    runToken.current++
+    setCopyIssue(null)
+    setDownloadError('')
+    setChanges(previous => {
+      const remaining = previous.slice(0, -1)
+      if (!remaining.length) return noCorrections
+      return remaining.length === downloaded.length && remaining.every((change, index) => change === downloaded[index])
+        ? downloaded : remaining
+    })
+    setAnnouncement('Last change undone. Drafts and counts updated.')
+    if (changes.length === 1) requestAnimationFrame(() => document.getElementById(`${view}-tab`)?.focus())
+  }
+
+  function downloadCorrected() {
+    if (!loaded || !changes.length) return
+    try {
+      const csv = correctedCsv(loaded.parsed, changes)
+      const href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+      const link = document.createElement('a')
+      link.download = `${loaded.name.replace(/\.csv$/i, '')}-corrected.csv`
+      link.href = href
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(href), 1000)
+      setDownloaded(changes)
+      setDownloadError('')
+      setAnnouncement('Corrected CSV download started.')
+    } catch {
+      setDownloadError('Could not prepare the corrected CSV. Your changes are still available. Try downloading again.')
     }
   }
 
@@ -181,7 +274,8 @@ export default function App() {
         await clipboard.writeText(text)
       }
       if (!stillCurrent()) return
-      setCopied((c) => ({ ...c, [draft.manager]: { ...c[draft.manager], [kind]: text } }))
+      const recopy = kind === 'subject' ? 'recopySubject' : 'recopyBody'
+      setCopied((c) => ({ ...c, [draft.manager]: { ...c[draft.manager], [kind]: text, [recopy]: false } }))
       setCopyIssue((issue) => (issue?.manager === draft.manager && issue.kind === kind ? null : issue))
       setAnnouncement(`${kind === 'subject' ? 'Subject' : 'Body'} copied for ${draft.manager}.`)
     } catch {
@@ -263,7 +357,7 @@ export default function App() {
             <span className="file-name" title={loaded.name}>{loaded.name}</span>
             {fileInput}
             <label htmlFor="csv-file" className="btn btn-ghost btn-sm">Replace file</label>
-            <span id="file-help" className="sr-only">Replacing the file clears copy progress.</span>
+            <span id="file-help" className="sr-only">Replacing the file clears corrections and copy progress.</span>
           </div>}
           {loaded && dateField}
           <button type="button" className="btn btn-ghost" data-testid="settings" ref={settingsRef}
@@ -275,27 +369,57 @@ export default function App() {
       <main className="main">
         <p className="sr-only" role="status">{busy ? 'Reading file…' : announcement}</p>
         {errors}
+        {changes.length > 0 && <section className="change-panel panel" aria-label="Corrections">
+          <details className="change-history">
+            <summary>{plural(changes.length, 'correction')} · Change history</summary>
+            <ol>{changes.map((change, index) => <li key={index}>{describeChange(change)}</li>)}</ol>
+          </details>
+          <div className="change-actions">
+            <button type="button" className="btn btn-ghost" onClick={undo}>
+              <RotateCcw size={15} aria-hidden /> Undo last change
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={downloadCorrected}>
+              <Download size={15} aria-hidden /> Download corrected CSV
+            </button>
+          </div>
+          <p className="muted small">{hasUnsavedChanges ? 'Changes are held in this tab. Download a copy before closing it.' : 'Corrected CSV download started.'} The app sends nothing and leaves Discovered and your original CSV untouched.</p>
+          {downloadError && !replacement && <p className="error-text" role="alert">{downloadError}</p>}
+        </section>}
         {!loaded && <section className="start panel" aria-labelledby="start-title">
-          <h2 id="start-title">Prepare weekly emails</h2>
-          <p className="muted">Choose a Discovered export and reporting date. The CSV stays on this device.</p>
+          <div>
+            <h2 id="start-title">Prepare weekly emails</h2>
+            <p className="intro">Use your hiring export or try the sample. Your data stays on this device.</p>
+          </div>
+          {dateField}
           <div className={dragging ? 'dropzone dragging' : 'dropzone'}
             onDragOver={e => {e.preventDefault(); setDragging(true)}} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
             {fileInput}
             <label htmlFor="csv-file" className="dropzone-label">
               {busy ? <Loader2 size={24} aria-hidden className="spin"/> : <FileUp size={24} aria-hidden/>}
-              <span className="dropzone-title">{busy ? 'Reading file…' : 'Choose CSV file'}</span>
-              <span className="muted small" id="file-help">or drop it here · UTF-8 CSV</span>
+              <span className="dropzone-title">{busy ? 'Reading file…' : 'Choose your CSV'}</span>
+              <span className="small" id="file-help">or drop a Discovered export here</span>
             </label>
           </div>
-          {dateField}
+          <div className="or-line">or</div>
+          <div className="sample-choice">
+            <FileSpreadsheet size={23} aria-hidden />
+            <div><strong>sample.csv</strong><p>47 records · Nov 30, 2026</p></div>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => {
+              changeDate('2026-11-30')
+              void importFile(new File([sampleCsv], 'sample.csv', { type: 'text/csv' }))
+            }}>Use sample CSV <ChevronRight size={16} aria-hidden /></button>
+          </div>
         </section>}
         {report && t && <>
           <nav className="view-tabs" aria-label="Report views">
             <button id="managers-tab" data-testid="managers-tab" aria-pressed={view === 'managers'} onClick={() => switchView('managers')}>
-              <Mail size={17} aria-hidden/> Managers <span>{drafts.length}</span>
+              <Mail size={17} aria-hidden/> Managers <span>{drafts.length.toLocaleString()}</span>
             </button>
             <button id="candidates-tab" data-testid="candidates-tab" aria-pressed={view === 'candidates'} onClick={() => switchView('candidates')}>
               <Users size={17} aria-hidden/> Candidates <span>{t.records.toLocaleString()}</span>
+            </button>
+            <button id="review-tab" data-testid="review-tab" aria-pressed={view === 'review'} onClick={() => showReview()}>
+              <AlertCircle size={17} aria-hidden/> Needs review <span>{t.held.toLocaleString()}</span>
             </button>
           </nav>
           <section hidden={view !== 'managers'} aria-labelledby="managers-tab">
@@ -304,25 +428,41 @@ export default function App() {
                 <h2>{ready === 0 ? 'No emails due' : plural(ready, 'email') + ' ready'}</h2>
                 <p className="muted">{plural(t.included, 'application')} · {plural(t.records, 'source record')}</p>
               </div>
-              {t.held > 0 && <div className="review-links">
-                <button type="button" data-testid="review-toggle" onClick={() => showHeld()}>Review {t.held.toLocaleString()} excluded <ChevronRight size={15} aria-hidden/></button>
-                {t.dueUnassigned > 0 && <button type="button" className="urgent" data-testid="urgent" onClick={() => showHeld('', true)}>
-                  {t.dueUnassigned.toLocaleString()} due without a manager <ChevronRight size={15} aria-hidden/>
-                </button>}
-              </div>}
+              {t.held > 0 && <button type="button" className="review-link" data-testid="review-toggle" onClick={() => showReview()}>
+                Review {t.held.toLocaleString()} excluded <ChevronRight size={15} aria-hidden/>
+              </button>}
             </div>
+            {removedDrafts.length > 0 && <p className="alert alert-soft" role="status"><AlertCircle size={16} aria-hidden />
+              <span>Previously copied drafts no longer needed for this reporting date include {removedDrafts.join(', ')}.</span>
+            </p>}
             <Inbox drafts={drafts} selected={activeName} jump={jump} onSelect={setSelected}
-              copied={copied} copyIssue={copyIssue} onCopy={copy} onShowHeld={showHeld} date={date} narrow={narrow}/>
+              copied={copied} copyIssue={copyIssue} onCopy={copy} onShowHeld={manager => showReview({ manager })} date={date} narrow={narrow}/>
           </section>
-          {visited && <section hidden={view !== 'candidates'} aria-labelledby="candidates-tab">
-            <Candidates key={destination.revision} rows={report.rows} initial={destination} onManager={showManager}/>
+          {candidateView && <section hidden={view === 'managers'} aria-labelledby={`${candidateView}-tab`}>
+            <Candidates rows={report.rows} baseline={derived.baseline} review={candidateView === 'review'} destination={destination} onManager={showManager}
+              onReview={showReview} onAllCandidates={() => switchView('candidates', 'candidates-tab')}
+              date={date} thresholds={preferences.thresholds} onCorrect={correct}/>
           </section>}
           {t.empty > 0 && <p className="muted">{plural(t.empty, 'empty record')} contained no values.</p>}
           {report.blanks > 0 && <p className="muted">{plural(report.blanks, 'blank line')} skipped.</p>}
           <RecordBreakdown report={report} t={t}/>
         </>}
       </main>
-      {settingsOpen && <Settings preferences={preferences} parsed={loaded?.parsed} date={date} manager={activeName}
+      {replacement && <dialog ref={replacementDialog} className="replacement-dialog" aria-labelledby="replacement-heading"
+        onCancel={event => { event.preventDefault(); closeReplacement() }}>
+        <h2 id="replacement-heading">Replace the current file?</h2>
+        <p>Opening {replacement.name} clears the current corrections and copy progress. Download the corrected CSV to keep a copy of this work.</p>
+        {!hasUnsavedChanges && <p role="status">Corrected CSV download started.</p>}
+        {downloadError && <p className="error-text" role="alert">{downloadError}</p>}
+        <div className="change-actions">
+          <button type="button" className="btn btn-ghost" autoFocus onClick={closeReplacement}>Keep current file</button>
+          <button type="button" className="btn btn-secondary" onClick={downloadCorrected}>Download corrected CSV</button>
+          <button type="button" className="btn btn-primary" onClick={() => startRun(replacement)}>
+            {hasUnsavedChanges ? 'Replace without downloading' : 'Replace file'}
+          </button>
+        </div>
+      </dialog>}
+      {settingsOpen && <Settings preferences={preferences} parsed={loaded?.parsed} date={date} manager={activeName} changes={changes}
         onApply={applySettings} onCancel={closeSettings}/>}
     </div>
   )

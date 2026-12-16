@@ -1,20 +1,30 @@
-import { Fragment, memo, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, SlidersHorizontal, X } from 'lucide-react'
-import type { ActiveStatus, RecordRow } from '../model'
-import { normalizeText, ruleFor, WEEKLY_WAIT } from '../rules'
+import { Fragment, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, SlidersHorizontal, X } from 'lucide-react'
+import type { ActiveStatus, RecordRow, Thresholds } from '../model'
+import type { Correction } from '../corrections'
+import { ReviewHeader } from './ReviewHeader'
+import { GroupFixes } from './GroupFixes'
+import { ruleFor, WEEKLY_WAIT } from '../rules'
 import { days, plural } from './format'
-import { candidatePages, matchesQuick, overdue, quickCounts, QUICK_FILTERS, type Quick, type Sort } from './paging'
+import { candidatePages, overdue, QUICK_FILTERS, type Quick, type Sort } from './paging'
 import {
-  clearScope, DEFAULT_FILTERS, FIELDS, OUTCOMES, panelCount, removeScope, scopeChips, setFilter,
-  UNASSIGNED, type Filters, type Outcome,
+  candidateScope, clearScope, DEFAULT_FILTERS, FIELDS, OUTCOMES, panelCount, removeScope, scopeChips, setFilter,
+  PRIORITIES, type Priority, UNASSIGNED, type Filters, type Outcome, type ReviewScope,
 } from './candidateFilters'
-import { dueWithoutManager, ISSUES, reviewIssueSummary, reviewIssues, reviewNextStep, type Issue } from './reviewIssues'
+import { isDateIssue, ISSUES, reviewIssueSummary, reviewIssues, reviewNextStep, type Issue } from './reviewIssues'
 import './Tables.css'
 
 const sorts: Record<Sort, string> = { '': 'Source order', desc: 'Most days first', asc: 'Fewest days first' }
 type Props = {
   rows: RecordRow[]
-  initial: Pick<Filters, 'outcome' | 'manager' | 'due'>
+  baseline: RecordRow[]
+  date: string
+  thresholds: Thresholds
+  onCorrect: (change: Correction) => void
+  review: boolean
+  destination: ReviewScope & { revision: number }
+  onReview: (scope: ReviewScope) => void
+  onAllCandidates: () => void
   onManager: (name: string) => void
 }
 
@@ -41,11 +51,9 @@ function nextStep(row: RecordRow, issues: Issue[]) {
   }
 }
 
-const outcomeLabels = { ...OUTCOMES, included: 'In email', duplicate: 'Duplicate' }
-
 function Details({ row }: { row: RecordRow }) {
   return <div className="candidate-detail">
-    <span className="candidate-outcome" data-outcome={row.outcome}>{outcomeLabels[row.outcome]}</span>
+    <span className="candidate-outcome" data-outcome={row.outcome}>{OUTCOMES[row.outcome]}</span>
     <p>{row.reason}</p>
     {row.warnings.filter(w => !row.reason.includes(w)).map((w, i) => <p key={i}>{w}</p>)}
     {row.action && <p><strong>{row.outcome === 'held' ? 'How to fix' : 'Next step'}</strong> {row.action}</p>}
@@ -57,21 +65,26 @@ function Details({ row }: { row: RecordRow }) {
   </div>
 }
 
-const Options = memo(function Options({ values }: { values: string[] }) {
-  return <>{values.map(value => <option key={value} value={value}>{value}</option>)}</>
-})
+const fieldLabels = { manager: 'Hiring manager', job: 'Job title', status: 'Hiring stage' }
+const fieldDefaults = { manager: 'All managers', job: 'All jobs', status: 'All stages' }
+const quickKeys = Object.keys(QUICK_FILTERS) as Quick[]
+
+function initialView({ revision = 0, ...scope }: ReviewScope & { revision?: number } = {}) {
+  return { filters: { ...DEFAULT_FILTERS, ...scope }, page: 0, panelOpen: false, expanded: new Set<number>(), revision }
+}
 
 const SortIcon = { '': ArrowUpDown, desc: ArrowDown, asc: ArrowUp }
 const nextSort: Record<Sort, Sort> = { '': 'desc', desc: 'asc', asc: '' }
 
-export function Candidates({ rows, initial, onManager }: Props) {
-  const [filters, setFilters] = useState<Filters>({ ...DEFAULT_FILTERS, ...initial })
-  const [panelOpen, setPanelOpen] = useState(false)
-  const [page, setPage] = useState(0)
-  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+export function Candidates({ rows, baseline, review, destination, onReview, onAllCandidates, onManager, date, thresholds, onCorrect }: Props) {
+  const [candidateView, setCandidateView] = useState(() => initialView())
+  const [reviewView, setReviewView] = useState(() => initialView(destination))
+  if (reviewView.revision !== destination.revision) setReviewView(initialView(destination))
+  const view = review ? reviewView : candidateView
+  const setView = review ? setReviewView : setCandidateView
+  const { filters, panelOpen, page, expanded } = view
   function apply(next: Filters) {
-    setFilters(next)
-    setPage(0)
+    setView({ ...view, filters: next, page: 0 })
   }
   function update<K extends keyof Filters>(key: K, value: Filters[K]) {
     apply(setFilter(filters, key, value))
@@ -81,85 +94,100 @@ export function Candidates({ rows, initial, onManager }: Props) {
       .map(row => row[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
   })), [rows])
   const outcomeKeys = useMemo(() => (Object.keys(OUTCOMES) as Outcome[])
-    .filter(key => key !== 'empty' || rows.some(row => row.outcome === 'empty')), [rows])
-  const held = filters.outcome === 'held'
+    .filter(key => (key !== 'empty' && key !== 'superseded') || filters.outcome === key
+      || rows.some(row => row.outcome === key)), [rows, filters.outcome])
   const reviewByRow = useMemo(() => new Map(rows.filter(row => row.outcome === 'held')
     .map(row => [row, reviewIssues(row)])), [rows])
-  // Search, job, manager and status scope both sets of counts.
-  const scoped = useMemo(() => {
-    const query = normalizeText(filters.search)
-    return rows.filter(row =>
-      FIELDS.every(field => !filters[field] || (filters[field] === UNASSIGNED ? !row[field] : filters[field] === row[field]))
-      && (!query || String(row.row) === query.replace(/^(row\s*|#)/, '')
-        || [row.name, row.email, row.job, row.manager].some(value => normalizeText(value).includes(query))))
-  }, [rows, filters.search, filters.job, filters.manager, filters.status])
-  const narrowed = scoped.length !== rows.length
-  const counts = useMemo(() => quickCounts(scoped), [scoped])
-  const { totalHeld, issueCounts } = useMemo(() => {
-    let totalHeld = 0
-    const issueCounts = new Map<Issue, number>()
-    for (const row of scoped) {
-      const issues = reviewByRow.get(row)
-      if (!issues || (filters.due && !dueWithoutManager(row))) continue
-      totalHeld++
-      for (const issue of issues) issueCounts.set(issue, (issueCounts.get(issue) ?? 0) + 1)
-    }
-    return { totalHeld, issueCounts }
-  }, [scoped, reviewByRow, filters.due])
-  const { pages, hits, related } = useMemo(() => {
-    const inScope = new Set(scoped)
-    const { outcome, issue, due, quick, sort } = filters
-    return candidatePages(rows, row => inScope.has(row)
-      && (outcome === 'all' || outcome === row.outcome)
-      && (!issue || reviewByRow.get(row)?.includes(issue) === true)
-      && (!due || dueWithoutManager(row))
-      && (!quick || matchesQuick(row, quick)), sort, held)
-  }, [rows, scoped, reviewByRow, held, filters.outcome, filters.issue, filters.due, filters.quick, filters.sort])
+  const scope = useMemo(() => candidateScope(rows, filters, reviewByRow, review), [rows, filters, reviewByRow, review])
+  const { pages, hits, related } = useMemo(() =>
+    candidatePages(rows, row => scope.hits.has(row), filters.sort, review), [rows, scope, filters.sort, review])
   const current = Math.min(page, Math.max(0, pages.length - 1))
   const chips = scopeChips(filters)
   const inPanel = panelCount(filters)
   const Sorted = SortIcon[filters.sort]
-  const sortOptions = held ? { ...sorts, '': 'Review order' } : sorts
+  const sortOptions = review ? { ...sorts, '': 'Review order' } : sorts
   const sortLabel = 'Time in status, ' + sortOptions[filters.sort].toLowerCase()
-  return <section className="candidates" aria-label="Candidates">
-    {held ? <div className="candidate-review-context">
-      <div>
-        <h2 id="candidate-review-title" tabIndex={-1}>{filters.due ? 'Due without a manager' : 'Excluded from emails'}</h2>
-        <p>{filters.due ? 'Assign a hiring manager in Discovered, then import a fresh CSV.'
-          : 'Fix the issues in Discovered, then import a fresh CSV.'}</p>
-      </div>
-      <button className="btn btn-ghost" type="button" onClick={() => {
-        apply(clearScope(filters))
-        document.getElementById('candidate-search')?.focus()
-      }}>All candidates</button>
-    </div> : <div className="candidate-actions" role="group" aria-labelledby="candidate-actions-title">
-      <p id="candidate-actions-title" className="candidate-actions-title">
-        To check before sending · applications in this week's emails{narrowed && ', within current filters'}
-      </p>
-      <div className="candidate-action-list">
-        {(Object.keys(QUICK_FILTERS) as Quick[]).map(quick => {
-          const on = filters.quick === quick
-          return <button key={quick} type="button" className="candidate-action" aria-pressed={on} data-testid={'quick-' + quick}
-            onClick={() => update('quick', on ? '' : quick)}>
-            <span className="action-text">
-              <span className="action-label">{QUICK_FILTERS[quick].label}</span>
-              <small>{QUICK_FILTERS[quick].context}</small>
-            </span>
-            <span className="action-count" data-testid={'quick-count-' + quick}>{counts[quick].toLocaleString()}</span>
-          </button>
-        })}
-      </div>
-    </div>}
+  return <section className="candidates" aria-label={review ? 'Needs review' : 'Candidates'}>
+    {review && <ReviewHeader rows={rows} baseline={baseline} onAll={() => {
+      setCandidateView(initialView())
+      onAllCandidates()
+    }} />}
     <div className="candidate-toolbar">
-      <input type="search" id="candidate-search" data-testid="candidate-search" aria-label="Search candidates, jobs, managers or row numbers"
-        placeholder="Search candidate, job, manager or row" value={filters.search}
-        onChange={e => update('search', e.target.value)} />
-      <button type="button" className="btn btn-ghost candidate-filters-toggle" data-testid="filters-toggle"
-        aria-expanded={panelOpen} aria-controls="candidate-filter-panel" onClick={() => setPanelOpen(!panelOpen)}>
-        <SlidersHorizontal size={15} aria-hidden /> Filters
+      {review && <div className="priority-strip" role="group" aria-label="Review priority">
+        {(Object.keys(PRIORITIES) as Priority[]).map(level =>
+          <button type="button" key={level} data-level={level} aria-pressed={filters.priority === level}
+            data-testid={'priority-' + (level || 'all')} onClick={() => update('priority', level)}>
+            {PRIORITIES[level]} <b>{scope.priorities[level].toLocaleString()}</b>
+          </button>)}
+      </div>}
+      <label className="candidate-search">
+        <span className={review ? 'sr-only' : undefined}>Search</span>
+        <Search size={16} aria-hidden />
+        <input type="search" id="candidate-search" data-testid="candidate-search"
+          placeholder={review ? 'Search name, job, manager or row' : 'Name, email, job, manager or row'} value={filters.search}
+          onChange={e => update('search', e.target.value)} />
+      </label>
+      {!review && <label>
+        <span>Follow-up type</span>
+        <select data-testid="filter-quick" value={filters.quick} aria-describedby={filters.quick ? 'follow-up-context' : undefined}
+          onChange={e => update('quick', e.target.value as Filters['quick'])}>
+          <option value="">All applications</option>
+          {quickKeys.map(key => <option key={key} value={key}>{QUICK_FILTERS[key].label} ({scope.counts[key].toLocaleString()})</option>)}
+        </select>
+      </label>}
+      <button type="button" className="btn btn-secondary candidate-filters-toggle" data-testid="filters-toggle"
+        aria-expanded={panelOpen} aria-controls="candidate-filter-panel" onClick={() => setView({ ...view, panelOpen: !panelOpen })}>
+        <SlidersHorizontal size={15} aria-hidden /> {panelOpen ? 'Fewer filters' : 'More filters'}
         {inPanel > 0 && <span className="filter-count" aria-label={plural(inPanel, 'active filter')}>{inPanel}</span>}
-        <ChevronDown size={15} aria-hidden className="disclosure-icon" />
       </button>
+    </div>
+    <div id="candidate-filter-panel" className="candidate-filter-panel" role="group" aria-label="Filters" hidden={!panelOpen}>
+      {options.map(({ field, values }) => <label key={field}><span>{fieldLabels[field]}</span>
+        <select data-testid={'filter-' + field} value={filters[field]} onChange={e => update(field, e.target.value)}>
+          <option value="">{fieldDefaults[field]}</option>
+          {field === 'manager' && <option value={UNASSIGNED}>Unassigned ({(scope.fieldCounts.manager.get(UNASSIGNED) ?? 0).toLocaleString()})</option>}
+          {values.map(value => <option key={value} value={value}>{value} ({(scope.fieldCounts[field].get(value) ?? 0).toLocaleString()})</option>)}
+        </select>
+      </label>)}
+      {!review ? <label><span>Draft status</span>
+        <select data-testid="filter-outcome" value={filters.outcome} onChange={e => {
+          const outcome = e.target.value as Outcome
+          if (outcome === 'held') {
+            const { search, manager, job, status } = filters
+            onReview({ search, manager, job, status })
+          } else update('outcome', outcome)
+        }}>
+          {outcomeKeys.map(key => <option key={key} value={key}>{OUTCOMES[key]}
+            {key !== 'all' && ' (' + (scope.outcomes.get(key) ?? 0).toLocaleString() + ')'}</option>)}
+        </select>
+      </label> : <label><span>Issue</span>
+        <select data-testid="filter-issue" value={filters.issue}
+          onChange={e => update('issue', e.target.value as Filters['issue'])}>
+          <option value="">All issues ({scope.scopedCount.toLocaleString()})</option>
+          {issueKeys.map(issue => <option key={issue} value={issue}>
+            {ISSUES[issue]} ({(scope.issues.get(issue) ?? 0).toLocaleString()})
+          </option>)}
+        </select>
+      </label>}
+    </div>
+    {filters.quick && <p className="follow-up-context" id="follow-up-context">
+      In email drafts only · {QUICK_FILTERS[filters.quick].context}
+    </p>}
+    {chips.length > 0 && <div className="candidate-scope" role="group" aria-label="Active filters" data-testid="active-filters">
+      <span className="scope-label">Showing</span>
+      {chips.map(({ key, label }) => <button key={key} type="button" className="scope-chip" data-testid={'scope-' + key}
+        aria-label={'Remove filter: ' + label} onClick={() => apply(removeScope(filters, key))}>
+        {label} <X size={13} aria-hidden />
+      </button>)}
+      <button type="button" className="link-btn" data-testid="clear-filters" onClick={() => apply(clearScope(filters))}>Clear filters</button>
+    </div>}
+    {review && <GroupFixes key={JSON.stringify([destination.revision, chips])} hits={hits} rows={rows} managers={options.find(o => o.field === 'manager')!.values}
+      initialGroup={filters.issue && isDateIssue(filters.issue) ? 'dates' : undefined}
+      date={date} thresholds={thresholds} onCorrect={onCorrect} />}
+    {review && hits.size > 0 && <h2 className="excluded-title">Excluded records</h2>}
+    <nav className="candidate-pages" aria-label="Candidate pages">
+      <span aria-live="polite"><strong>{hits.size.toLocaleString()}</strong> of {plural(review ? reviewByRow.size : rows.length, 'record')}{related > 0 && ' + ' + related + ' related'}
+        {pages.length > 1 && ' · Page ' + (current + 1) + ' of ' + pages.length}</span>
       <label className="candidate-sort">
         <span className="sr-only">Sort by time in status</span>
         <Sorted size={15} aria-hidden />
@@ -167,41 +195,6 @@ export function Candidates({ rows, initial, onManager }: Props) {
           {(Object.keys(sortOptions) as Sort[]).map(sort => <option key={sort} value={sort}>{sortOptions[sort]}</option>)}
         </select>
       </label>
-    </div>
-    <div id="candidate-filter-panel" className="candidate-filter-panel" role="group" aria-label="Filters" hidden={!panelOpen}>
-      <label><span>Outcome</span>
-        <select data-testid="filter-outcome" value={filters.outcome} onChange={e => update('outcome', e.target.value as Outcome)}>
-          {outcomeKeys.map(key => <option key={key} value={key}>{OUTCOMES[key]}</option>)}
-        </select>
-      </label>
-      {options.map(({ field, values }) => <label key={field}><span>{field[0].toUpperCase() + field.slice(1)}</span>
-        <select data-testid={'filter-' + field} value={filters[field]} onChange={e => update(field, e.target.value)}>
-          <option value="">{field === 'status' ? 'All statuses' : 'All ' + field + 's'}</option>
-          {field === 'manager' && <option value={UNASSIGNED}>Unassigned</option>}
-          <Options values={values} />
-        </select>
-      </label>)}
-      <label className="candidate-issue-filter"><span>Issue</span>
-        <select data-testid="filter-issue" value={filters.issue}
-          onChange={e => update('issue', e.target.value as Filters['issue'])}>
-          <option value="">All issues ({totalHeld.toLocaleString()})</option>
-          {issueKeys.map(issue => <option key={issue} value={issue}>
-            {ISSUES[issue]} ({(issueCounts.get(issue) ?? 0).toLocaleString()})
-          </option>)}
-        </select>
-      </label>
-    </div>
-    {chips.length > 0 && <div className="candidate-scope" role="group" aria-label="Active filters" data-testid="active-filters">
-      <span className="scope-label">Showing</span>
-      {chips.map(({ key, label }) => <button key={key} type="button" className="scope-chip" data-testid={'scope-' + key}
-        aria-label={'Remove filter: ' + label} onClick={() => apply(removeScope(filters, key))}>
-        {label} <X size={13} aria-hidden />
-      </button>)}
-      <button type="button" className="link-btn" data-testid="clear-filters" onClick={() => apply(clearScope(filters))}>Reset</button>
-    </div>}
-    <nav className="candidate-pages" aria-label="Candidate pages">
-      <span aria-live="polite">{plural(hits.size, 'row')}{related > 0 && ' + ' + related + ' related'}
-        {pages.length > 1 && ' · Page ' + (current + 1) + ' of ' + pages.length}</span>
       {pages.length > 1 && <div>
         {([
           ['First page', 0, ChevronsLeft], ['Previous page', current - 1, ChevronLeft],
@@ -209,22 +202,22 @@ export function Candidates({ rows, initial, onManager }: Props) {
         ] as const).map(([label, target, Icon]) =>
           <button key={label} type="button" className="btn btn-ghost btn-icon" aria-label={label}
             disabled={target === current || target < 0 || target >= pages.length}
-            onClick={() => setPage(target)}><Icon size={17} aria-hidden /></button>)}
+            onClick={() => setView({ ...view, page: target })}><Icon size={17} aria-hidden /></button>)}
       </div>}
     </nav>
-    {!hits.size ? <p>No candidates match these filters.</p> :
+    {!hits.size ? !review && <p>No candidates match these filters.</p> :
       <div className="candidate-scroll" role="region" aria-label="Candidate results" tabIndex={0}>
-        <table className={held ? 'review-table' : undefined}>
+        <table className={review ? 'review-table' : undefined}>
           <thead><tr>
             <th scope="col">Candidate</th>
-            <th scope="col">Status</th>
+            <th scope="col">Hiring stage</th>
             <th scope="col" aria-sort={filters.sort === 'desc' ? 'descending' : filters.sort === 'asc' ? 'ascending' : undefined}>
               <button type="button" className="sort-btn" data-testid="sort-time" onClick={() => update('sort', nextSort[filters.sort])}
                 aria-label={sortLabel + '. Change sort'}>
                 Time in status <Sorted size={14} aria-hidden />
               </button>
             </th>
-            <th scope="col">{held ? 'Issue' : 'Outcome'}</th>
+            <th scope="col">{review ? 'Issue' : 'Draft status'}</th>
             <th scope="col">Next step</th>
             <th scope="col"><span className="sr-only">Details</span></th>
           </tr></thead>
@@ -244,7 +237,7 @@ export function Candidates({ rows, initial, onManager }: Props) {
                 </th>
                 <td className="candidate-state">
                   <span className="candidate-status">{row.status || (row.outcome === 'held' ? '—' : 'Missing status')}</span>
-                  {row.manager ? <small>{row.invalidFields?.includes('manager') ? row.manager
+                  {row.manager ? <small>{row.outcome === 'superseded' || row.invalidFields?.includes('manager') ? row.manager
                     : <button className="link-btn" type="button" onClick={() => onManager(row.manager)}>{row.manager}</button>}</small>
                     : row.outcome !== 'held' && <small>No manager</small>}
                 </td>
@@ -255,17 +248,24 @@ export function Candidates({ rows, initial, onManager }: Props) {
                   {row.outcome === 'included' && row.flag === 'weekly' && <small>Weekly review</small>}
                 </td>
                 <td>
-                  {!held && <span className="candidate-outcome" data-outcome={row.outcome}>{outcomeLabels[row.outcome]}</span>}
+                  {!review && <span className="candidate-outcome" data-outcome={row.outcome}>{OUTCOMES[row.outcome]}</span>}
                   {issues.length > 0 && <div className="candidate-review">{reviewIssueSummary(row, issues)}</div>}
                 </td>
-                <td className="candidate-next" data-testid="next-step">{nextStep(row, issues)}</td>
+                <td className="candidate-next" data-testid="next-step">{
+                  !review && row.outcome === 'held'
+                    ? <button type="button" className="link-btn" data-testid="review-row" onClick={() => onReview({ search: '#' + row.row })}>
+                        {row.conflict ? 'Compare records' : reviewNextStep(issues)}
+                        <span className="sr-only"> for row {row.row}</span><ChevronRight size={14} aria-hidden />
+                      </button>
+                    : nextStep(row, issues)
+                }</td>
                 <td><button className="btn btn-ghost btn-icon" type="button" aria-expanded={open}
                   aria-controls={open ? id : undefined} aria-label={'Details for row ' + row.row}
                   data-testid="row-details" onClick={() => {
                     const next = new Set(expanded)
                     if (open) next.delete(row.row)
                     else next.add(row.row)
-                    setExpanded(next)
+                    setView({ ...view, expanded: next })
                   }}><ChevronDown size={16} aria-hidden /></button></td>
               </tr>
               {open && <tr id={id}><td colSpan={6}><Details row={row} /></td></tr>}

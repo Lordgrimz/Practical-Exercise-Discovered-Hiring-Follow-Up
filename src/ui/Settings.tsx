@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { RotateCcw } from 'lucide-react'
-import { classify } from '../applications'
+import { correctedReport, type Correction } from '../corrections'
 import { parseIso } from '../dates'
 import { groupDraftRows, renderDraft } from '../drafts'
 import { parseCsv, type ParsedCsv } from '../import'
@@ -32,11 +32,12 @@ interface Props {
   parsed?: ParsedCsv
   date: string
   manager: string
+  changes: Correction[]
   onApply: (next: Preferences, reset: boolean) => void
   onCancel: () => void
 }
 
-export function Settings({ preferences, parsed, date, manager, onApply, onCancel }: Props) {
+export function Settings({ preferences, parsed, date, manager, changes, onApply, onCancel }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [form, setForm] = useState(() => formValues(preferences))
   const [wording, setWording] = useState(false)
@@ -55,11 +56,11 @@ export function Settings({ preferences, parsed, date, manager, onApply, onCancel
   const preview = useMemo(() => {
     if (!wording || !waitsValid) return null
     const groups = parsed && parseIso(date)
-      ? groupDraftRows(classify(parsed, date, thresholds).rows).filter(group => group.included.length)
+      ? groupDraftRows(correctedReport(parsed, date, thresholds, changes).rows).filter(group => group.included.length)
       : []
     if (groups.length) return { groups, date, fictional: false }
-    return { groups: groupDraftRows(classify(example, exampleDate, thresholds).rows), date: exampleDate, fictional: true }
-  }, [wording, waitsValid, parsed, date, thresholds])
+    return { groups: groupDraftRows(correctedReport(example, exampleDate, thresholds, []).rows), date: exampleDate, fictional: true }
+  }, [wording, waitsValid, parsed, date, thresholds, changes])
   const group = preview?.groups.find(item => item.manager === previewManager) ?? preview?.groups[0]
   const draft = preview && group ? renderDraft(group, preview.date, form.template) : null
 
