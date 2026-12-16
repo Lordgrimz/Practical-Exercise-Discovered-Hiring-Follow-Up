@@ -21,3 +21,5 @@ I’d use these questions to check how you decide who belongs on each hiring man
 8. **Where do you check whether someone already called the candidate or booked an interview?** If an interview is on the calendar but the status still says Interview Requested, what should the manager see on Monday’s list?
 
 9. **What do you do when the status date is blank?** Five rows in the sample are missing that date. Where would you look it up, and who checks those applications if you can’t find it?
+
+10. **Who should answer questions about an application?** If the export names one manager, can that person confirm dates and resolve conflicting entries? Which questions should stay with the office?

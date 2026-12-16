@@ -39,3 +39,11 @@ test('date previews use strict calendar days up to and including the report date
   expect(verifiedAge(date, date)).toBe(0)
   expect(verifiedAge('2024-02-29', '2024-03-01')).toBe(1)
 })
+
+test('assignment previews distinguish date questions from private checks', () => {
+  const row = rows.find(r => r.row === 45)!
+  expect(predict(row, 'manager', settings).question).toBe(true)
+  expect(predict({ ...row, name: '' }, 'manager', settings).question).toBeFalsy()
+  expect(predict({ ...row, status: 'Unknown' }, 'manager', settings).question).toBeFalsy()
+  expect(predict({ ...row, date: 'bad' }, 'manager', settings).question).toBeFalsy()
+})

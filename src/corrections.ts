@@ -128,6 +128,7 @@ function replay(parsed: ParsedCsv, date: string, thresholds: Thresholds, changes
               ...version,
               outcome: 'superseded',
               conflict: undefined,
+              conflictSize: undefined,
               priority: undefined,
               reason: `Row ${keeper.row} was confirmed as the current record for this application.`,
               action: '',

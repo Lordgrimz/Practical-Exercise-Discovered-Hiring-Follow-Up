@@ -4,7 +4,7 @@ import { matchesQuick, quickCounts, QUICK_FILTERS, type Quick, type Sort } from 
 import { ISSUES, type Issue } from './reviewIssues'
 
 export const OUTCOMES = {
-  all: 'All draft statuses', included: 'In a draft', held: 'Needs review', below: 'Still waiting',
+  all: 'All draft statuses', included: 'For follow-up', held: 'Needs review', below: 'Still waiting',
   closed: 'Closed', duplicate: 'Duplicate', superseded: 'Superseded', empty: 'Empty',
 }
 export const FIELDS = ['manager', 'job', 'status'] as const
@@ -26,7 +26,19 @@ export type Filters = {
   sort: Sort
 }
 export type ScopeKey = Exclude<keyof Filters, 'sort'>
-export type ReviewScope = Partial<Pick<Filters, 'search' | 'manager' | 'job' | 'status'>>
+export type ReviewRoute = 'assign' | 'questions' | 'all'
+export type ReviewScope = Partial<Pick<Filters, 'search' | 'manager' | 'job' | 'status'>> & { route?: ReviewRoute }
+
+export function needsAssignment(row: RecordRow) {
+  return row.outcome === 'held' && !row.manager && !row.malformed && !row.conflict
+}
+
+export function reviewRoute(scope: ReviewScope, assignments: number, questions: number): ReviewRoute {
+  // Candidate links can include an explicit scope with every field blank.
+  if (scope.route === 'all' || (!scope.route && ('search' in scope || FIELDS.some(field => field in scope)))) return 'all'
+  if (scope.route === 'questions' && questions) return 'questions'
+  return assignments ? 'assign' : questions ? 'questions' : 'all'
+}
 
 export const DEFAULT_FILTERS: Filters = {
   outcome: 'all', search: '', job: '', manager: '', status: '', issue: '', priority: '', quick: '', sort: '',

@@ -6,6 +6,8 @@
 
 **December 16, 2026 · Review revision.** Feedback highlighted 18 excluded records and no instructions for resolving them. We kept the eligibility rules, added a dedicated review page and documented the steps for correcting data without access to Discovered. The [verified walkthrough](evidence/latest/README.md) follows the sample from import through correction, export and reopening.
 
+**December 16, 2026 · Manager questions.** We changed the earlier decision to keep all questions out of drafts. The office manager still has to establish ownership, but can now ask the named manager about a missing date or conflicting versions without writing a separate message. This changes the email contents and review workflow. The waiting periods and definition of a stuck application remain the same. See the [previous version](evidence/archive/2026-12-16-before-questions/README.md).
+
 The [exercise instructions](instructions.txt) and [sample export](sample.csv) are unchanged copies of the [original brief](https://docs.google.com/document/d/1gD-sDbaTihce_jH2g2Te5iVoVLyqhkF3r50EL3lOPVw/edit) and [sample spreadsheet](https://docs.google.com/spreadsheets/d/1Dcgg6pNNukLatrwkD9ekg5Cna5KqsZMnXOROBf4lqFY/edit).
 
 See the [glossary](GLOSSARY.md) for the distinction between an application, a follow-up, and a record that needs review.
@@ -42,7 +44,7 @@ The tool uses the supplied CSV alone. It prepares emails **to hiring managers**.
 
 Every Monday, the office manager at a 60-person home services company spends about two hours finding stalled applications and emailing hiring managers. We want her to spend that time reviewing exceptions and sending prepared messages instead of sorting rows and writing each list by hand.
 
-**Option A produces one copy-ready email per hiring manager with qualifying applications.** The office manager opens a prebuilt HTML file in her browser, imports the CSV, checks any warnings, then reviews each manager's subject and body. She copies them into her usual email client, selects the recipient, and sends. Each entry names the candidate and job, explains the flag, gives the elapsed days, and suggests a specific next action.
+**Option A produces one copy-ready email per hiring manager with qualifying applications or questions.** The office manager opens a prebuilt HTML file in her browser, imports the CSV, checks any warnings, then reviews each manager's subject and body. She copies them into her usual email client, selects the recipient, and sends. Each follow-up names the candidate and job, explains the flag, gives the elapsed days and suggests a next action. Questions identify what needs confirmation without claiming a follow-up is due.
 
 The app processes the file locally without a server, account, installation, or external requests. Keep the text selectable in case the [browser blocks the Copy button](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText). The app cannot verify delivery. A copied message must never be marked as sent.
 
@@ -149,7 +151,7 @@ The other filters are **Invalid hiring manager**, **Invalid job title** and **In
 
 Show records due for review first, then records with uncertain timing, then those still waiting. Keep conflicting rows together. A missing or invalid date, unknown status or unresolved conflict prevents a reliable timing label. Use **Weekly review** for a check triggered only by the one-week rule.
 
-**Managers** has a single shortcut to **Needs review**. On the sample, **Review 18 excluded** opens all 18 held records with the five urgent unassigned ones first. The count updates after each correction or undo. A link from an individual manager opens only that manager's review, with other versions of a conflict shown for context.
+On the sample, **Review 10 unassigned** opens the assignments with the five urgent cases first. **Manager questions** groups six questions by recipient. **Enter replies** opens the selected manager's questions. **All open rows** keeps all 18 records available, including cases the app cannot safely share. The office manager can still use the original group editors here. Counts change after a confirmed correction or undo.
 
 **Candidates** keeps Search and Follow-up type visible. The dropdown covers call history, interview bookings and waits over seven days in draft emails. The counts overlap. More filters holds hiring manager, job title, hiring stage and draft status. Selecting **Needs review** as a draft status opens **Group fixes** with the current search, manager, job and stage. The original Candidates view stays available when returning. Choosing a record's next step opens review for that record.
 
@@ -157,7 +159,7 @@ Show every issue for a row but count that row once. Eli Kim's Electrician applic
 
 The priority filters use the same classifications as the review order. **Due now** covers the five high-priority rows, **Verify details** the nine medium-priority rows and **Still waiting** the four low-priority rows. The filters narrow the records available for group fixes. They do not change draft eligibility.
 
-Measure progress against the original file using the current reporting date and waits. Count a row as resolved only when it leaves review. Track added applications separately because a corrected row can be waiting, closed or superseded. **Review summary** and **Download unresolved CSV** cover the entire run, including rows outside the active filters. The unresolved export lists each outstanding row once with its issues and checks. It is a private checklist. The corrected export is the working copy to reopen.
+Measure progress against the original file using the current reporting date and waits. Count a row as resolved only when it leaves review. Track additions to follow-up separately because a corrected row can be waiting, closed or superseded. Drafting or copying a question leaves the record open. **Review summary** and **Download unresolved CSV** cover the entire run, including rows outside the active filters. The unresolved export lists each outstanding row once with its issues and checks. It is a private checklist. The corrected export is the working copy to reopen.
 
 ### Group fixes
 
@@ -175,13 +177,17 @@ Keep edits in memory with the run. **Download corrected CSV** saves a separate w
 
 ## Gap 6 · Email generation
 
-Prepare one draft per manager with qualifying applications. Use a named greeting and put the count and reporting date in the subject. Use **Follow-up needed** first and **Please verify** second. Group by status and action, oldest first within each group. Show the configured wait, elapsed days, reason and next action. For more than 25 applications, summarize the groups in the email and include the individual details in the downloadable CSV. Explain a weekly check separately when the configured wait has yet to pass. Keep held records in the app.
+Prepare one draft for each manager with follow-ups or questions. The subject names the manager, gives the reporting date and counts applications and questions separately. Omit empty sections.
 
-When a manager has no qualifying applications, show an in-app confirmation and generate no email. Keep any unresolved records visible so an empty draft list cannot conceal missing information.
+1. **Please confirm** asks for the day an active status began when the date alone is missing. A conflict becomes one neutral question only when all versions agree on identity, job and manager, and each has a recognized active stage and reliable date. List both versions or all alternatives without selecting one. A restart or a separate application is possible. Disputed ownership, uncertain identity, rejected versions, invalid dates and malformed records stay private.
+2. **Follow-up needed** and **Please verify** contain only qualifying applications. Group by status and action, oldest first within each group. Show the wait, elapsed days, reason and next step. Explain a weekly check separately when the configured wait has yet to pass.
+3. For more than 25 qualifying applications, summarize the groups and include their details in a manager-specific CSV. Questions stay in the message. Neither questions nor their source rows count toward the attachment threshold.
+
+A manager with questions alone gets a copyable draft. If a manager has neither questions nor qualifying applications, show an in-app confirmation and generate no email. The office manager chooses the recipient and records verified replies manually. No assignment is saved for future imports.
 
 ### Customizing and copying emails
 
-Start with a working default template. In **Settings → Email wording**, let the office manager edit one shared subject, greeting, introduction and sign-off. Provide buttons to insert `{Manager}`, `{Applications}` and `{Date}` at the cursor. Keep all three in the subject so a manager can identify the list and reporting period before opening the message. The count includes the correct singular or plural noun.
+Start with a working default template. In **Settings → Email wording**, let the office manager edit one shared subject, greeting, introduction and sign-off. Provide buttons to insert `{Manager}`, `{Applications}` and `{Date}` at the cursor. Keep all three in the subject so a manager can identify the list and reporting period before opening the message. The `{Applications}` field shows the nonzero application and question counts with the correct singular or plural nouns.
 
 Show a live preview for the selected manager before applying changes. With no eligible drafts, label the example clearly. Treat wording as plain text and generate the formatted and plain-text versions from the same facts. Keep candidate details, actions, waits and spreadsheet instructions under the app's control. This lets the office manager change the tone without accidentally removing a required step.
 
@@ -195,9 +201,14 @@ Importing a replacement CSV clears previous results, drafts, and copy progress. 
 
 ### Example excerpt for the November 30 sample run
 
-> **Subject** — Follow-up — Dana Wu · 12 applications · November 30, 2026
+> **Subject** — Follow-up — Dana Wu · 12 applications · 2 questions · November 30, 2026
 >
 > Hi Dana Wu,
+>
+> Please confirm (2)
+>
+> - Pia Lee · Customer Service Rep — What date did we request the interview?
+> - Quinn Santos · Office Assistant — When did this move to “Send Assessment”?
 >
 > Follow-up needed (3)
 >
@@ -219,7 +230,13 @@ Importing a replacement CSV clears previous results, drafts, and copy progress. 
 
 ## Gap 7 · Definition of done
 
+### Original criteria
+
 The office manager can independently import the weekly Discovered export and copy one accurate, ready-to-send email per hiring manager with qualifying applications, without sorting the spreadsheet by hand. Each entry identifies the candidate and job, explains why attention is needed, shows days in status, and suggests a next action. Every source row has one explained outcome, and the office manager can see which records need clarification. The tool runs locally from the README in under ten minutes and demonstrates correct handling of messy exports and files of 10,000 or more rows.
+
+### Additional criteria for manager questions
+
+Each question must name the right application, give the manager a concrete check and preserve every disputed version until confirmed. Safe questions can appear without a known age. An answer triggers the normal eligibility checks, and the interface warns when a copied draft changes.
 
 ### Timing and repeatability
 
@@ -233,12 +250,12 @@ The same file, reporting date, thresholds, and template must produce the same re
 
 ### Expected sample outcomes for November 30, 2026
 
-Use the revised defaults for this comparison. Row 34 is the only addition to the original manager lists.
+Use the revised defaults. Row 34 is the only addition to the original follow-up lists. Dana also gets two date questions. Mike gets two date questions and two conflict questions. These six questions cover eight of the 18 open rows, so adding questions to the totals below would double-count records.
 
 | Outcome | Source rows |
 | --- | ---: |
-| Included in Dana Wu's email (3 follow-up, 9 verification) | 12 |
-| Included in Mike Torres's email (3 follow-up, 1 verification) | 4 |
+| Qualifying for Dana Wu (3 follow-up, 9 verification) | 12 |
+| Qualifying for Mike Torres (3 follow-up, 1 verification) | 4 |
 | Below threshold | 8 |
 | Closed | 4 |
 | Held for review (5 due, 9 with uncertain timing, 4 still waiting) | 18 |
@@ -259,7 +276,7 @@ Compare automated results with independently calculated expectations. Use focuse
 | Deduplication | Count equivalent rows once, preserve separate jobs, and hold conflicts. |
 | Exceptions | Verify the review shortcut, direct navigation, individual record and manager links, issue filters, multiple issues per row and review order. Closed records with missing fields appear in the quality summary only. Valid drafts remain available. |
 | Corrections | Check assignments limited to selected rows, partial dates, conflict decisions, undo, refreshed drafts and copy reminders. Reopen the corrected CSV and verify that skipped conflicts remain unresolved and superseded versions stay out. Check that the unresolved CSV covers all outstanding questions even with filters active. |
-| Emails | Verify the exact applications, order, required fields, and actions in both sections. No cross-manager entries or empty emails. |
+| Emails | Verify the exact questions and qualifying applications, order, actions, question-only drafts, attachments and confirmed replies. No cross-manager entries or empty emails. |
 | Template | Insert a variable at the cursor, switch managers, verify the name, count and date, then compare the preview with the applied draft. Check the example without a CSV, cancellation, a saved prefix and the one-application case. |
 | Data integrity | Reconcile every source row once, even when it has multiple warnings. |
 | Performance | Test 10,000 or more rows. Verify responsiveness and complete copied lists through the last entry. Record elapsed time against the target. |

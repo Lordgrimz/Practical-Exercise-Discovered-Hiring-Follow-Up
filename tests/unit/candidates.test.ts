@@ -5,7 +5,7 @@ import { classify } from '../../src/applications'
 import { DEFAULT_THRESHOLDS } from '../../src/rules'
 import type { RecordRow } from '../../src/model'
 import { candidatePages, matchesQuick, overdue, QUICK_FILTERS, quickCounts } from '../../src/ui/paging'
-import { candidateScope, clearScope, DEFAULT_FILTERS, panelCount, removeScope, scopeChips, setFilter, UNASSIGNED } from '../../src/ui/candidateFilters'
+import { candidateScope, clearScope, needsAssignment, reviewRoute, DEFAULT_FILTERS, panelCount, removeScope, scopeChips, setFilter, UNASSIGNED } from '../../src/ui/candidateFilters'
 import { reviewIssues, reviewIssueSummary, reviewNextStep } from '../../src/ui/reviewIssues'
 
 const bytes = new Uint8Array(readFileSync(new URL('../../sample.csv', import.meta.url)))
@@ -159,4 +159,25 @@ test('review issues cover unusable fields, malformed records and independent iss
   for (const row of report.rows) {
     expect(reviewIssueSummary(row, reviewIssues(row))).not.toMatch(/Follow-up due|Weekly review/)
   }
+})
+
+test('review defaults follow the remaining work and explicit candidate links retain all open rows', () => {
+  expect(reviewRoute({}, 2, 3)).toBe('assign')
+  expect(reviewRoute({}, 0, 3)).toBe('questions')
+  expect(reviewRoute({}, 0, 0)).toBe('all')
+  expect(reviewRoute({ manager: 'Morgan' }, 2, 3)).toBe('all')
+  expect(reviewRoute({ search: '' }, 2, 3)).toBe('all')
+  expect(reviewRoute({ route: 'all' }, 2, 3)).toBe('all')
+  expect(reviewRoute({ route: 'questions', manager: 'Morgan' }, 2, 3)).toBe('questions')
+  expect(reviewRoute({ route: 'questions', manager: 'Morgan' }, 2, 0)).toBe('assign')
+  expect(reviewRoute({ route: 'assign' }, 0, 3)).toBe('questions')
+})
+
+test('assignment work contains only editable held rows without a manager', () => {
+  const row = rows.find(r => r.row === 45)!
+  expect(needsAssignment(row)).toBe(true)
+  expect(needsAssignment({ ...row, malformed: true })).toBe(false)
+  expect(needsAssignment({ ...row, conflict: 'group' })).toBe(false)
+  expect(needsAssignment({ ...row, outcome: 'duplicate' })).toBe(false)
+  expect(needsAssignment({ ...row, manager: 'Morgan' })).toBe(false)
 })

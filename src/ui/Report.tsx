@@ -19,7 +19,7 @@ export function RecordBreakdown({ report, t }: {report: Report; t: Tally}) {
     <details className="breakdown">
       <summary>Record breakdown</summary>
       <div>
-        <p>{t.included} in emails · {t.held} excluded · {t.below} waiting · {t.closed} closed · {plural(t.duplicate,'duplicate')}
+        <p>{t.included} for follow-up · {t.held} unresolved · {t.below} waiting · {t.closed} closed · {plural(t.duplicate,'duplicate')}
           {t.superseded > 0 && ` · ${t.superseded} superseded`}</p>
         <p>Latest valid status date · {report.latest ? formatDate(report.latest) : 'None'}</p>
         {report.notices.map(note => <p key={note}>{note}</p>)}

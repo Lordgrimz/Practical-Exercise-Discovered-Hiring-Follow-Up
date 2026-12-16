@@ -1,6 +1,7 @@
 import { formatLabel, parseIso } from './dates'
 import { days, normalizeText, WEEKLY_REASON } from './rules'
-import type { ManagerDraft, RecordRow, Template } from './model'
+import type { ManagerDraft, ManagerQuestion, RecordRow, Template } from './model'
+import { questions } from './questions'
 import { fillVariables, type Variable } from './template'
 
 const SECTIONS = ['Follow-up needed', 'Please verify'] as const
@@ -48,7 +49,13 @@ function sections(included: RecordRow[]): Section[] {
   return result
 }
 
-function lead(n: number, rich = false) {
+function lead(n: number, asked: number, rich = false) {
+  if (asked) {
+    const count = plural(n, 'application')
+    const emphasis = rich ? `<strong>${count}</strong>` : count
+    const target = needsSpreadsheet(n) ? `the ${emphasis} in the attached spreadsheet` : emphasis
+    return `Please review ${target} for follow-up and reply to the questions below.`
+  }
   const count = countLabel(n) + ' applications'
   const emphasis = rich ? `<strong>${count}</strong>` : count
   const target = needsSpreadsheet(n) ? `the ${emphasis} in the attached spreadsheet`
@@ -72,10 +79,15 @@ const elapsed = (row: RecordRow) => days(row.age ?? 0) + ' in status'
 
 const clean = (value: string) => value.replace(/\r\n?/g, '\n')
 
-function text(parts: Section[], total: number, template: Template): string {
+const CONFIRM = 'Please confirm'
+
+function text(parts: Section[], total: number, asks: ManagerQuestion[], template: Template): string {
   const blocks = [template.greeting]
   if (template.introduction.trim()) blocks.push(template.introduction)
-  blocks.push(lead(total))
+  if (total) blocks.push(lead(total, asks.length))
+  if (asks.length) {
+    blocks.push(`${CONFIRM} (${countLabel(asks.length)})\n` + asks.map(q => `- ${q.title} — ${q.prompt}`).join('\n'))
+  }
   for (const section of parts) {
     blocks.push(`${section.title} (${countLabel(section.count)})`)
     if (needsSpreadsheet(total)) {
@@ -117,10 +129,17 @@ function paragraphs(value: string): string {
     .join('')
 }
 
-function html(parts: Section[], total: number, template: Template): string {
+function html(parts: Section[], total: number, asks: ManagerQuestion[], template: Template): string {
   const out = [`<div style="${STYLE.wrap}">`, paragraphs(template.greeting)]
   if (template.introduction.trim()) out.push(paragraphs(template.introduction))
-  out.push(`<p style="${STYLE.p}">${lead(total, true)}</p>`)
+  if (total) out.push(`<p style="${STYLE.p}">${lead(total, asks.length, true)}</p>`)
+  if (asks.length) {
+    out.push(`<h2 style="${STYLE.h2}">${CONFIRM} (${countLabel(asks.length)})</h2>`, `<ul style="${STYLE.ul}">`)
+    for (const q of asks) {
+      out.push(`<li style="${STYLE.li}"><strong>${escapeHtml(q.title)}</strong> — ${escapeHtml(q.prompt)}</li>`)
+    }
+    out.push('</ul>')
+  }
   for (const section of parts) {
     out.push(`<h2 style="${STYLE.h2}">${section.title} (${countLabel(section.count)})</h2>`)
     if (needsSpreadsheet(total)) {
@@ -148,21 +167,30 @@ function html(parts: Section[], total: number, template: Template): string {
   return out.join('')
 }
 
-type DraftRows = Pick<ManagerDraft, 'manager' | 'included' | 'held'>
+type DraftRows = Pick<ManagerDraft, 'manager' | 'included' | 'held' | 'questions'>
 
 export function groupDraftRows(rows: RecordRow[]): DraftRows[] {
   const groups = new Map<string, DraftRows>()
+  const groupFor = (row: RecordRow, key: string) => {
+    let group = groups.get(key)
+    if (!group) {
+      group = { manager: row.manager.trim().replace(/\s+/g, ' '), included: [], held: [], questions: [] }
+      groups.set(key, group)
+    }
+    return group
+  }
 
   for (const row of [...rows].sort(byRow)) {
     const key = reliableManager(row)
     if (!key) continue
-    let group = groups.get(key)
-    if (!group) {
-      group = { manager: row.manager.trim().replace(/\s+/g, ' '), included: [], held: [] }
-      groups.set(key, group)
-    }
+    const group = groupFor(row, key)
     if (row.outcome === 'included') group.included.push(row)
     else if (row.outcome === 'held') group.held.push(row)
+  }
+  // Judge each question on every row first; a question names one manager across all its versions.
+  for (const question of questions(rows)) {
+    const first = question.rows[0]
+    groupFor(first, reliableManager(first)).questions.push(question)
   }
 
   return [...groups.entries()]
@@ -172,14 +200,15 @@ export function groupDraftRows(rows: RecordRow[]): DraftRows[] {
 
 /** Render the same draft for the inbox, clipboard, and Settings preview. */
 export function renderDraft(group: DraftRows, date: string, template: Template): ManagerDraft {
-  const { manager, included } = group
-  if (!included.length) return { ...group, subject: '', body: '', html: '' }
+  const { manager, included, questions: asks } = group
+  if (!included.length && !asks.length) return { ...group, subject: '', body: '', html: '' }
   const parsed = parseIso(date)
   const total = included.length
   const parts = sections(included)
+  const counts = [total && plural(total, 'application'), asks.length && plural(asks.length, 'question')]
   const variables: Record<Variable, string> = {
     '{Manager}': manager,
-    '{Applications}': plural(total, 'application'),
+    '{Applications}': counts.filter(Boolean).join(' · '),
     '{Date}': parsed ? formatLabel(parsed) : date,
   }
   const wording = {
@@ -193,8 +222,8 @@ export function renderDraft(group: DraftRows, date: string, template: Template):
     // The email's order: section, then group, then age.
     included: parts.flatMap(s => s.groups.flatMap(g => [...g.actions.values()].flatMap(a => a.rows))),
     subject: wording.subject,
-    body: text(parts, total, wording),
-    html: html(parts, total, wording),
+    body: text(parts, total, asks, wording),
+    html: html(parts, total, asks, wording),
   }
 }
 

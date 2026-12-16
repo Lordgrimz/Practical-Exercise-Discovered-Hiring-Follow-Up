@@ -16,7 +16,9 @@ The office manager reviews applications and prepares a separate follow-up list f
 
 **Verification** — A prompt to check an existing arrangement, such as an interview or an offer deadline, before taking further action.
 
-**Records excluded from emails** — The review section for records held because information is missing, conflicting or unreliable. The office manager can copy other **drafts** immediately.
+**Manager question** — A request to confirm a missing status date or clarify conflicting versions of an application. A single question can cover several source rows. It does not count as a follow-up.
+
+**Open record** — A row that needs clarification before it can qualify for follow-up. The app keeps it in **Needs review** even if the manager’s draft includes a question about it.
 
 **Issue** — A reason a record needs correction. One record can have several issues and counts once in the review list.
 
@@ -24,7 +26,7 @@ The office manager reviews applications and prepares a separate follow-up list f
 
 **Superseded** — Another version of this application was confirmed as current. This version remains visible for reference and stays out of drafts and the corrected CSV.
 
-**Needs review** — The page where the office manager corrects excluded records. Applications due for follow-up or a weekly check appear first.
+**Needs review** — The page where the office manager assigns managers, enters confirmed replies and reviews all open rows.
 
 **Resolved record** — A source row that no longer needs review. A resolved row may enter a draft, stay within the wait, close or become superseded.
 
@@ -32,12 +34,12 @@ The office manager reviews applications and prepares a separate follow-up list f
 
 **Corrected CSV** — A working copy that includes saved corrections and outstanding records. Open this file to resume work. It omits superseded versions.
 
-**Follow-up type** — A filter in Candidates for checks on applications already in drafts. The same application can qualify for a call or booking check and a long wait.
+**Follow-up type** — A filter in Candidates for checks on qualifying applications. The same application can qualify for a call or booking check and a long wait.
 
 **Data quality summary** — A record of issues in the export, including missing information on closed **applications** that require no hiring action.
 
 **Shared template** — The subject, greeting, introduction and sign-off used for every manager's draft. The browser can save the wording with variables in place.
 
-**Variable** — A field the app fills separately for each draft. `{Manager}` inserts the manager's name, `{Applications}` inserts the count with “application” or “applications”, and `{Date}` inserts the reporting date.
+**Variable** — A field the app fills separately for each draft. `{Manager}` inserts the manager's name, `{Applications}` inserts the separate counts for follow-ups and questions, omitting zero counts, and `{Date}` inserts the reporting date.
 
 **Draft** — The read-only subject and body prepared for one hiring manager. The office manager can personalize the message after copying it into her email client.

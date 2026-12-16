@@ -4,6 +4,10 @@
 
 These screenshots, timings and counts reflect earlier versions of the tool.
 
+## December 16 · Before manager questions
+
+The [earlier review workflow](2026-12-16-before-questions/README.md), [test log](2026-12-16-before-questions/tests.txt) and [timed AI walkthrough](2026-12-16-before-questions/office-manager-timing.md) cover `65d3d0e`. That version kept all questions out of the drafts. Its timings apply only to that build.
+
 ## December 14 · Formatting checks before in-app corrections
 
 The [December 14 report](2026-12-14/README.md) and [test output](2026-12-14/tests.txt) cover tagged fields and the earlier two-shortcut inbox. The [current workflow](../latest/README.md) adds a dedicated review page and in-app corrections.

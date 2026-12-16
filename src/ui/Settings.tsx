@@ -56,7 +56,7 @@ export function Settings({ preferences, parsed, date, manager, changes, onApply,
   const preview = useMemo(() => {
     if (!wording || !waitsValid) return null
     const groups = parsed && parseIso(date)
-      ? groupDraftRows(correctedReport(parsed, date, thresholds, changes).rows).filter(group => group.included.length)
+      ? groupDraftRows(correctedReport(parsed, date, thresholds, changes).rows).filter(group => group.included.length || group.questions.length)
       : []
     if (groups.length) return { groups, date, fictional: false }
     return { groups: groupDraftRows(correctedReport(example, exampleDate, thresholds, []).rows), date: exampleDate, fictional: true }
@@ -166,7 +166,7 @@ export function Settings({ preferences, parsed, date, manager, changes, onApply,
                     <label htmlFor={props.id}>{fields[key]}</label>
                     {key === 'introduction' || key === 'signoff' ? <textarea rows={2} {...props}/>
                       : <input type="text" {...props} aria-describedby={key === 'subject' ? 'subject-help' : undefined} />}
-                    {key === 'subject' && <p id="subject-help" className="hint">Include all three variables.</p>}
+                    {key === 'subject' && <p id="subject-help" className="hint">Include all three variables. {'{Applications}'} shows separate counts for follow-ups and questions.</p>}
                   </div>
                   // Put the buttons after their field in the keyboard tab order.
                   return key === focusedField ? [field, variableButtons] : [field]

@@ -20,7 +20,7 @@ export interface InboxProps {
   copied: Copied
   copyIssue: CopyIssue
   onCopy: (kind: CopyKind, draft: ManagerDraft, field: HTMLElement | null) => void
-  onShowHeld: (manager: string) => void
+  onShowHeld: (manager: string, route: 'all' | 'questions') => void
   date: string
   narrow: boolean
   jump: number
@@ -29,8 +29,8 @@ export interface InboxProps {
 function progress(draft: ManagerDraft, copied: Copied) {
   const entry = copied[draft.manager] ?? {}
   return {
-    subject: draft.included.length > 0 && entry.subject === draft.subject,
-    body: draft.included.length > 0 && entry.body === draft.body,
+    subject: Boolean(draft.subject) && entry.subject === draft.subject,
+    body: Boolean(draft.body) && entry.body === draft.body,
   }
 }
 
@@ -38,10 +38,10 @@ function ProgressLabel({ draft, copied }: { draft: ManagerDraft; copied: Copied 
   const entry = copied[draft.manager]
   if (entry?.recopySubject || entry?.recopyBody) {
     return <span className="progress recopy"><AlertCircle size={13} aria-hidden />
-      {draft.included.length ? 'Draft changed · Copy again' : 'Previously copied · No email needed'}
+      {draft.subject ? 'Draft changed · Copy again' : 'Previously copied · No email needed'}
     </span>
   }
-  if (draft.included.length === 0) return <span className="progress muted">No email needed</span>
+  if (!draft.subject) return <span className="progress muted">No email needed</span>
   const p = progress(draft, copied)
   if (p.subject && p.body) return <span className="progress done"><Check size={13} aria-hidden /> Subject and body copied</span>
   if (p.body) return <span className="progress partial"><Check size={13} aria-hidden /> Body copied</span>
@@ -65,25 +65,33 @@ function reviewGuidance(issues: Issue[]) {
 
 function ExcludedApplications({ draft, onShowHeld }: Pick<DraftProps, 'draft' | 'onShowHeld'>) {
   const [expanded, setExpanded] = useState(false)
+  const questionRows = new Set(draft.questions.flatMap(q => q.rows))
+  const privateRows = draft.held.filter(row => !questionRows.has(row))
   const previewLimit = 8
-  const remaining = draft.held.length - previewLimit
+  const remaining = privateRows.length - previewLimit
 
   return <section className="draft-exclusions" aria-label="Excluded applications">
-    <div className="exclusion-actions">
+    {draft.questions.length > 0 && <div className="exclusion-actions">
+      <strong>{plural(draft.questions.length, 'question')} in this draft · {plural(questionRows.size, 'open record')}</strong>
+      <button className="link-btn" type="button" data-testid="enter-replies" onClick={() => onShowHeld(draft.manager, 'questions')}>
+        Enter replies <ChevronRight size={15} aria-hidden />
+      </button>
+    </div>}
+    {privateRows.length > 0 && <div className="exclusion-actions">
       <button type="button" className="exclusion-toggle" aria-expanded={expanded} aria-controls="excluded-preview"
         onClick={() => setExpanded(!expanded)}>
         <ChevronRight size={16} aria-hidden />
-        {draft.held.length.toLocaleString()} excluded
+        {privateRows.length.toLocaleString()} excluded
       </button>
-      <button type="button" className="link-btn" data-testid="held-link" onClick={() => onShowHeld(draft.manager)}>
+      <button type="button" className="link-btn" data-testid="held-link" onClick={() => onShowHeld(draft.manager, 'all')}>
         View in Needs review
       </button>
-    </div>
-    <div id="excluded-preview" hidden={!expanded}>
+    </div>}
+    <div id="excluded-preview" hidden={!expanded || !privateRows.length}>
       {expanded && <>
         <div className="exclusion-preview" role="region" aria-label="Excluded candidate preview" tabIndex={0}>
           <ul role="list">
-            {candidatePages(draft.held, () => true, '', true).pages.flat().slice(0, previewLimit).map(row => {
+            {candidatePages(privateRows, () => true, '', true).pages.flat().slice(0, previewLimit).map(row => {
               const issues = reviewIssues(row)
               return <li key={row.row}>
                 <strong>{row.name || `Unnamed candidate (row ${row.row})`}</strong>
@@ -132,7 +140,7 @@ function DraftContent({ draft, copied, copyIssue, onCopy, date, onView, onClose,
   const p = progress(draft, copied)
   const { recopySubject, recopyBody } = copied[draft.manager] ?? {}
   const issue = copyIssue?.manager === draft.manager ? copyIssue.kind : null
-  const hasDraft = draft.included.length > 0
+  const hasDraft = Boolean(draft.subject)
 
   return (
     <article className="draft" aria-labelledby={id + '-title'}>
@@ -140,7 +148,7 @@ function DraftContent({ draft, copied, copyIssue, onCopy, date, onView, onClose,
         <div className="draft-title">
           <h3 id={id + '-title'}>{draft.manager}</h3>
           <p className="draft-meta">
-            {hasDraft ? `${plural(draft.included.length, 'application')} · ${formatDate(date)}` : 'No email this week'}
+            {hasDraft ? `${draft.included.length.toLocaleString()} for follow-up · ${formatDate(date)}` : 'No email this week'}
           </p>
         </div>
         {hasDraft && (
@@ -207,7 +215,7 @@ function ManagerList({ drafts, selected, onSelect, copied, narrow }: InboxProps)
   const visible = sorted.filter((draft) => {
     if (!draft.manager.toLocaleLowerCase().includes(query)) return false
     if (filter === 'All') return true
-    if (!draft.included.length) return false
+    if (!draft.subject) return false
     const { subject, body } = progress(draft, copied)
     return (subject && body) === (filter === 'Copied')
   })
@@ -279,6 +287,7 @@ function ManagerList({ drafts, selected, onSelect, copied, narrow }: InboxProps)
           }}>
             {visible.map((draft) => {
               const active = draft.manager === selected
+              const excluded = draft.held.length - draft.questions.reduce((n, q) => n + q.rows.length, 0)
               return (
                 <li key={draft.manager}>
                   <button type="button" ref={active ? current : null} data-testid="manager"
@@ -286,10 +295,9 @@ function ManagerList({ drafts, selected, onSelect, copied, narrow }: InboxProps)
                     onClick={() => choose(draft.manager)}>
                     <strong>{draft.manager}</strong>
                     <span className="manager-counts">
-                      <span>{draft.included.length.toLocaleString()} in email</span>
-                      <span className={draft.held.length > 0 ? 'has-exclusions' : undefined}>
-                        {draft.held.length.toLocaleString()} excluded
-                      </span>
+                      <span>{draft.included.length.toLocaleString()} for follow-up</span>
+                      {draft.questions.length > 0 && <span className="has-exclusions">{plural(draft.questions.length, 'question')}</span>}
+                      {excluded > 0 && <span className="has-exclusions">{excluded.toLocaleString()} excluded</span>}
                     </span>
                     <ProgressLabel draft={draft} copied={copied} />
                   </button>

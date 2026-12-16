@@ -264,7 +264,7 @@ describe('makeDrafts', () => {
 
   it('keeps known managers with only below-threshold or closed rows as no-draft entries', () => {
     const drafts = makeDrafts([row({ manager: 'Ann Bo', outcome: 'below', section: undefined })], '2026-11-30', template)
-    expect(drafts).toEqual([{ manager: 'Ann Bo', included: [], held: [], subject: '', body: '', html: '' }])
+    expect(drafts).toEqual([{ manager: 'Ann Bo', included: [], held: [], questions: [], subject: '', body: '', html: '' }])
   })
 
   it('never creates an ownerless manager or counts malformed or empty rows', () => {

@@ -132,8 +132,8 @@
 }
 .inbox .draft-meta { margin-top: 5px; font-size: 13px; color: var(--text-3); }
 .inbox .copy-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.inbox .draft:has(.exclusion-toggle[aria-expanded=true]) { overflow-y: auto; }
-.inbox .draft:has(.exclusion-toggle[aria-expanded=true]) .draft-fields { min-height: 11rem; }
+.inbox .draft { overflow-y: auto; }
+.inbox .draft .draft-fields { min-height: 11rem; }
 .inbox .draft-exclusions {
   flex: none;
   padding: 8px var(--gutter);

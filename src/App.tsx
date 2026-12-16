@@ -13,7 +13,7 @@ import { useMediaQuery } from './ui/hooks'
 import { Inbox, type Copied, type CopyIssue, type CopyKind } from './ui/Inbox'
 import { Settings } from './ui/Settings'
 import { Candidates } from './ui/Tables'
-import type { ReviewScope } from './ui/candidateFilters'
+import { needsAssignment, type ReviewScope } from './ui/candidateFilters'
 import { RecordBreakdown, tally } from './ui/Report'
 
 type Loaded = { name: string; parsed: ParsedCsv }
@@ -128,7 +128,18 @@ export default function App() {
   }, [replacement])
 
   const t = useMemo(() => (report ? tally(report.rows) : null), [report])
-  const ready = drafts.filter((d) => d.included.length > 0).length
+  const { ready, questions, questionRows, unassigned } = useMemo(() => {
+    const questions = drafts.flatMap(d => d.questions)
+    return {
+      ready: drafts.filter(d => d.subject).length,
+      questions,
+      questionRows: questions.reduce((n, q) => n + q.rows.length, 0),
+      unassigned: report?.rows.filter(needsAssignment).length ?? 0,
+    }
+  }, [drafts, report])
+  const questionCount = questions.length
+  // Keep private issues reachable even when there are also assignments and questions.
+  const reviewRoute = (t?.held ?? 0) > questionRows + unassigned ? 'all' : unassigned ? 'assign' : 'questions'
   const removedDrafts = useMemo(() => {
     const managers = new Set(drafts.map(draft => draft.manager))
     return Object.entries(copied).filter(([manager, entry]) => !managers.has(manager) && (entry.recopySubject || entry.recopyBody))
@@ -136,7 +147,7 @@ export default function App() {
   }, [copied, drafts])
 
   const active = drafts.find((d) => d.manager === selected)
-    ?? drafts.find((d) => d.included.length > 0)
+    ?? drafts.find(draft => draft.subject)
     ?? drafts[0]
   const activeName = active?.manager ?? ''
 
@@ -426,20 +437,29 @@ export default function App() {
             <div className="overview">
               <div>
                 <h2>{ready === 0 ? 'No emails due' : plural(ready, 'email') + ' ready'}</h2>
-                <p className="muted">{plural(t.included, 'application')} · {plural(t.records, 'source record')}</p>
+                <p className="muted">{t.included.toLocaleString()} for follow-up ·{' '}
+                  {questionCount > 0 && <>
+                    <button className="link-btn" data-testid="review-questions" onClick={() => showReview({ route: 'questions' })}>
+                      {plural(questionCount, 'manager question')}
+                    </button> ·{' '}
+                  </>}
+                  {plural(t.records, 'source record')}
+                </p>
               </div>
-              {t.held > 0 && <button type="button" className="review-link" data-testid="review-toggle" onClick={() => showReview()}>
-                Review {t.held.toLocaleString()} excluded <ChevronRight size={15} aria-hidden/>
+              {t.held > 0 && <button type="button" className="review-link" data-testid="review-toggle" onClick={() => showReview({ route: reviewRoute })}>
+                Review {reviewRoute === 'assign' ? unassigned.toLocaleString() + ' unassigned'
+                  : reviewRoute === 'questions' ? plural(questionCount, 'question') : t.held.toLocaleString() + ' excluded'}
+                <ChevronRight size={15} aria-hidden/>
               </button>}
             </div>
             {removedDrafts.length > 0 && <p className="alert alert-soft" role="status"><AlertCircle size={16} aria-hidden />
               <span>Previously copied drafts no longer needed for this reporting date include {removedDrafts.join(', ')}.</span>
             </p>}
             <Inbox drafts={drafts} selected={activeName} jump={jump} onSelect={setSelected}
-              copied={copied} copyIssue={copyIssue} onCopy={copy} onShowHeld={manager => showReview({ manager })} date={date} narrow={narrow}/>
+              copied={copied} copyIssue={copyIssue} onCopy={copy} onShowHeld={(manager, route) => showReview({ manager, route })} date={date} narrow={narrow}/>
           </section>
           {candidateView && <section hidden={view === 'managers'} aria-labelledby={`${candidateView}-tab`}>
-            <Candidates rows={report.rows} baseline={derived.baseline} review={candidateView === 'review'} destination={destination} onManager={showManager}
+            <Candidates rows={report.rows} baseline={derived.baseline} questions={questions} review={candidateView === 'review'} destination={destination} onManager={showManager}
               onReview={showReview} onAllCandidates={() => switchView('candidates', 'candidates-tab')}
               date={date} thresholds={preferences.thresholds} onCorrect={correct}/>
           </section>}

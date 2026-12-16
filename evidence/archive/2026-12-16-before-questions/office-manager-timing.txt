@@ -1,0 +1,17 @@
+2026-12-16T14:05:47.546Z Setup: preview rejected file URL; Playwright import failed (default export).
+2026-12-16T14:05:52.668Z Phase 1 start: reading README and next steps
+2026-12-16T14:05:55.908Z App open; ready for import
+2026-12-16T14:05:57.801Z Sample results visible
+2026-12-16T14:06:38.2905146Z Clipboard read timed out; browser session reset; restarting.
+2026-12-16T14:07:04.619Z Dana subject and body: copy buttons used; UI confirms copying; clipboard read empty in automation
+2026-12-16T14:07:07.399Z Mike subject and body: copy buttons used; UI confirms copying. Summary reviewed: 2 emails, 16 applications, 18 excluded; clipboard contents could not be retrieved.
+2026-12-16T14:07:07.400Z Phase 2 start: review and triage
+2026-12-16T14:07:16.940Z Phase 2 complete: 18 unresolved rows; 5 due now, 9 verify details, 4 still waiting; no verified corrections; saved unresolved-records.csv and private-questions.txt
+2026-12-16T14:07:21.327Z Phase 3 start: opening simulated verified team answers
+2026-12-16T14:07:32.547Z Tooling: manager label matched multiple controls; selecting exact visible label
+2026-12-16T14:08:10.569Z Exact-label selector timed out; session reset; restoring.
+2026-12-16T14:08:18.198Z Manager corrections applied: 10 Electrician records assigned Morgan Bell
+2026-12-16T14:08:59.883Z Date entry automation timed out; browser reset; restoring assignment
+2026-12-16T14:09:10.072Z Five verified status dates saved after restoring assignment
+2026-12-16T14:09:22.476Z Both conflict decisions saved: Rosa row 6 and Tara row 25
+2026-12-16T14:09:33.303Z Phase 3 finish: checked three drafts (Dana 13, Mike 6, Morgan 5), 18 resolved, 0 remaining, 8 added; saved sample-corrected.csv

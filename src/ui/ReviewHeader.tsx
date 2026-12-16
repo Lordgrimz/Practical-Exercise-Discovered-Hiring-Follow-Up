@@ -65,16 +65,16 @@ export function ReviewHeader({ rows, baseline, onAll }: Props) {
       <div className="progress-line" aria-live="polite">
         <strong>{total ? `${cleared.records} of ${total} resolved` : 'No corrections needed'}</strong>
         <span>{remaining} remaining</span>
-        <span>{cleared.included} added to drafts</span>
+        <span>{cleared.included} added for follow-up</span>
         <button className="link-btn" type="button" aria-expanded={open} aria-controls="review-summary"
           onClick={() => setOpen(!open)}><ChartNoAxesColumn size={16} aria-hidden />{open ? 'Hide summary' : 'Review summary'}</button>
       </div>
       <div className="progress-track" aria-hidden><div style={{ width: (total ? 100 * cleared.records / total : 100) + '%' }} /></div>
       <div className="review-summary" id="review-summary" hidden={!open}>
         <h3>Resolution summary</h3>
-        <p>Drafts now cover <strong>{plural(applications, 'application')}</strong> across {plural(managers, 'manager')}. Before review, drafts covered {before}.</p>
+        <p>Follow-up now covers <strong>{plural(applications, 'application')}</strong> across {plural(managers, 'manager')}. Before review, follow-up covered {before}.</p>
         <div className="summary-counts">
-          <span><strong>{cleared.included}</strong>Added to drafts</span>
+          <span><strong>{cleared.included}</strong>Added for follow-up</span>
           <span><strong>{cleared.below}</strong>Still within wait</span>
           <span><strong>{cleared.superseded}</strong>Superseded</span>
           {cleared.closed > 0 && <span><strong>{cleared.closed}</strong>Closed</span>}

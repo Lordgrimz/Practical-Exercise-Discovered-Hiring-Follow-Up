@@ -1,14 +1,15 @@
 import { Fragment, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, SlidersHorizontal, X } from 'lucide-react'
-import type { ActiveStatus, RecordRow, Thresholds } from '../model'
+import type { ActiveStatus, ManagerQuestion, RecordRow, Thresholds } from '../model'
 import type { Correction } from '../corrections'
+import { Replies } from './Replies'
 import { ReviewHeader } from './ReviewHeader'
 import { GroupFixes } from './GroupFixes'
 import { ruleFor, WEEKLY_WAIT } from '../rules'
 import { days, plural } from './format'
 import { candidatePages, overdue, QUICK_FILTERS, type Quick, type Sort } from './paging'
 import {
-  candidateScope, clearScope, DEFAULT_FILTERS, FIELDS, OUTCOMES, panelCount, removeScope, scopeChips, setFilter,
+  candidateScope, clearScope, needsAssignment, reviewRoute, DEFAULT_FILTERS, FIELDS, OUTCOMES, panelCount, removeScope, scopeChips, setFilter,
   PRIORITIES, type Priority, UNASSIGNED, type Filters, type Outcome, type ReviewScope,
 } from './candidateFilters'
 import { isDateIssue, ISSUES, reviewIssueSummary, reviewIssues, reviewNextStep, type Issue } from './reviewIssues'
@@ -18,6 +19,7 @@ const sorts: Record<Sort, string> = { '': 'Source order', desc: 'Most days first
 type Props = {
   rows: RecordRow[]
   baseline: RecordRow[]
+  questions: ManagerQuestion[]
   date: string
   thresholds: Thresholds
   onCorrect: (change: Correction) => void
@@ -69,19 +71,60 @@ const fieldLabels = { manager: 'Hiring manager', job: 'Job title', status: 'Hiri
 const fieldDefaults = { manager: 'All managers', job: 'All jobs', status: 'All stages' }
 const quickKeys = Object.keys(QUICK_FILTERS) as Quick[]
 
-function initialView({ revision = 0, ...scope }: ReviewScope & { revision?: number } = {}) {
-  return { filters: { ...DEFAULT_FILTERS, ...scope }, page: 0, panelOpen: false, expanded: new Set<number>(), revision }
+function initialView({ revision = 0, route, ...scope }: ReviewScope & { revision?: number } = {}) {
+  return {
+    route, revision, filters: { ...DEFAULT_FILTERS, ...scope },
+    page: 0, panelOpen: false, expanded: new Set<number>(),
+  }
 }
 
+const routes = [['assign', 'Assign managers'], ['questions', 'Manager questions'], ['all', 'All open rows']] as const
 const SortIcon = { '': ArrowUpDown, desc: ArrowDown, asc: ArrowUp }
 const nextSort: Record<Sort, Sort> = { '': 'desc', desc: 'asc', asc: '' }
 
-export function Candidates({ rows, baseline, review, destination, onReview, onAllCandidates, onManager, date, thresholds, onCorrect }: Props) {
+export function Candidates({ rows: allRows, baseline, questions, review, destination, onReview, onAllCandidates, onManager, date, thresholds, onCorrect }: Props) {
+  const work = useMemo(() => {
+    const open = allRows.filter(row => row.outcome === 'held')
+    return { assign: open.filter(needsAssignment), questions, all: open }
+  }, [allRows, questions])
+  const route = reviewRoute(destination, work.assign.length, work.questions.length)
+  const rows = review && route === 'assign' ? work.assign : allRows
   const [candidateView, setCandidateView] = useState(() => initialView())
-  const [reviewView, setReviewView] = useState(() => initialView(destination))
-  if (reviewView.revision !== destination.revision) setReviewView(initialView(destination))
+  // A manager selected for replies must never narrow the next route after the last reply.
+  const target = destination.route === 'questions' ? { revision: destination.revision, route } : { ...destination, route }
+  const [reviewView, setReviewView] = useState(() => initialView(target))
+  if (reviewView.revision !== target.revision || reviewView.route !== route) setReviewView(initialView(target))
   const view = review ? reviewView : candidateView
   const setView = review ? setReviewView : setCandidateView
+  return <section className="candidates" aria-label={review ? 'Needs review' : 'Candidates'}>
+    {review && <ReviewHeader rows={allRows} baseline={baseline} onAll={() => {
+      setCandidateView(initialView())
+      onAllCandidates()
+    }} />}
+    {review && work.all.length > 0 && <div className="route-tabs" role="group" aria-label="Review work">
+      {routes.map(([key, label]) =>
+        <button key={key} type="button" data-testid={'route-' + key} disabled={!work[key].length}
+          aria-pressed={route === key} onClick={() => onReview({ route: key })}>
+          {label}
+          <b>{work[key].length}</b>
+        </button>)}
+    </div>}
+    {review && route === 'questions'
+      ? <Replies items={work.questions} owner={destination.manager} date={date}
+          onManager={onManager} onReview={onReview} onCorrect={onCorrect} />
+      : <CandidateTable rows={rows} allRows={allRows} view={view} setView={setView} review={review}
+          onManager={onManager} onReview={onReview} date={date} thresholds={thresholds} onCorrect={onCorrect} />}
+  </section>
+}
+
+type TableView = ReturnType<typeof initialView>
+type TableProps = Omit<Props, 'baseline' | 'questions' | 'destination' | 'onAllCandidates'> & {
+  allRows: RecordRow[]
+  view: TableView
+  setView: (next: TableView) => void
+}
+
+function CandidateTable({ rows, allRows, view, setView, review, onManager, onReview, date, thresholds, onCorrect }: TableProps) {
   const { filters, panelOpen, page, expanded } = view
   function apply(next: Filters) {
     setView({ ...view, filters: next, page: 0 })
@@ -90,9 +133,9 @@ export function Candidates({ rows, baseline, review, destination, onReview, onAl
     apply(setFilter(filters, key, value))
   }
   const options = useMemo(() => FIELDS.map(field => ({
-    field, values: [...new Set(rows.filter(row => field !== 'manager' || !row.invalidFields?.includes(field))
+    field, values: [...new Set((field === 'manager' ? allRows : rows).filter(row => field !== 'manager' || !row.invalidFields?.includes(field))
       .map(row => row[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-  })), [rows])
+  })), [rows, allRows])
   const outcomeKeys = useMemo(() => (Object.keys(OUTCOMES) as Outcome[])
     .filter(key => (key !== 'empty' && key !== 'superseded') || filters.outcome === key
       || rows.some(row => row.outcome === key)), [rows, filters.outcome])
@@ -107,11 +150,7 @@ export function Candidates({ rows, baseline, review, destination, onReview, onAl
   const Sorted = SortIcon[filters.sort]
   const sortOptions = review ? { ...sorts, '': 'Review order' } : sorts
   const sortLabel = 'Time in status, ' + sortOptions[filters.sort].toLowerCase()
-  return <section className="candidates" aria-label={review ? 'Needs review' : 'Candidates'}>
-    {review && <ReviewHeader rows={rows} baseline={baseline} onAll={() => {
-      setCandidateView(initialView())
-      onAllCandidates()
-    }} />}
+  return <>
     <div className="candidate-toolbar">
       {review && <div className="priority-strip" role="group" aria-label="Review priority">
         {(Object.keys(PRIORITIES) as Priority[]).map(level =>
@@ -181,10 +220,11 @@ export function Candidates({ rows, baseline, review, destination, onReview, onAl
       </button>)}
       <button type="button" className="link-btn" data-testid="clear-filters" onClick={() => apply(clearScope(filters))}>Clear filters</button>
     </div>}
-    {review && <GroupFixes key={JSON.stringify([destination.revision, chips])} hits={hits} rows={rows} managers={options.find(o => o.field === 'manager')!.values}
+    {review && <GroupFixes assignmentOnly={view.route === 'assign'} key={JSON.stringify([view.revision, view.route, chips])}
+      hits={hits} rows={rows} managers={options.find(o => o.field === 'manager')!.values}
       initialGroup={filters.issue && isDateIssue(filters.issue) ? 'dates' : undefined}
       date={date} thresholds={thresholds} onCorrect={onCorrect} />}
-    {review && hits.size > 0 && <h2 className="excluded-title">Excluded records</h2>}
+    {review && hits.size > 0 && <h2 className="excluded-title">Open records</h2>}
     <nav className="candidate-pages" aria-label="Candidate pages">
       <span aria-live="polite"><strong>{hits.size.toLocaleString()}</strong> of {plural(review ? reviewByRow.size : rows.length, 'record')}{related > 0 && ' + ' + related + ' related'}
         {pages.length > 1 && ' · Page ' + (current + 1) + ' of ' + pages.length}</span>
@@ -273,5 +313,5 @@ export function Candidates({ rows, baseline, review, destination, onReview, onAl
           })}</tbody>
         </table>
       </div>}
-  </section>
+  </>
 }

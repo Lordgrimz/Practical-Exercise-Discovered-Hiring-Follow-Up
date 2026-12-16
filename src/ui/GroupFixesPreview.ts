@@ -5,11 +5,14 @@ import { days } from './format'
 import { isDateIssue, ISSUES, reviewIssues } from './reviewIssues'
 
 type Fix = 'manager' | 'dates' | 'conflict'
-type Preview = { outcome: 'included' | 'held' | 'below' | 'closed'; label: string }
+type Preview = { question?: boolean; outcome: 'included' | 'held' | 'below' | 'closed'; label: string }
 
 export function predict(row: RecordRow, fix: Fix, thresholds: Thresholds, age = row.age): Preview {
   if (normalizeText(row.status) === REJECTED) return { outcome: 'closed', label: 'Closed · Rejected' }
   const remaining = reviewIssues(row).filter(issue => fix === 'dates' ? !isDateIssue(issue) : issue !== fix)
+  if (fix === 'manager' && remaining.length === 1 && remaining[0] === 'missing-date' && ruleFor(row.status)) {
+    return { outcome: 'held', label: 'Question in draft', question: true }
+  }
   if (remaining.length) return { outcome: 'held', label: 'Excluded · ' + remaining.map(issue => ISSUES[issue]).join(' · ') }
   const rule = ruleFor(row.status)
   if (!rule || age === null) return { outcome: 'held', label: 'Excluded' }

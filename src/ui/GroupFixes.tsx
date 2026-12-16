@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react'
 import { hasApplicationMarkup } from '../applications'
 import type { Correction } from '../corrections'
 import type { RecordRow, Thresholds } from '../model'
+import { DATE_PROMPTS } from '../questions'
 import { normalizeText, ruleFor } from '../rules'
 import { days, formatDate, plural } from './format'
 import { predict, verifiedAge } from './GroupFixesPreview'
 import { PRIORITIES } from './candidateFilters'
-import { PAGE_SIZE } from './paging'
+import { usePage } from './usePage'
 import { compareReviewOrder, isDateIssue, ISSUES, otherCheck, otherIssue, reviewIssues } from './reviewIssues'
 import './GroupFixes.css'
 
@@ -15,7 +16,7 @@ type Editor = {
   thresholds: Thresholds
   onCorrect: (change: Correction) => void
 }
-type Props = Editor & { hits: Set<RecordRow>; managers: string[]; date: string; initialGroup?: Group }
+type Props = Editor & { hits: Set<RecordRow>; managers: string[]; date: string; assignmentOnly: boolean; initialGroup?: Group }
 
 const labels = { manager: 'Missing manager', dates: 'Status dates', conflict: 'Conflicts', other: 'Other checks' }
 type Group = keyof typeof labels
@@ -36,9 +37,9 @@ function groupRows(hits: Set<RecordRow>) {
   return groups
 }
 
-export function GroupFixes({ rows, hits, managers, date, thresholds, onCorrect, initialGroup }: Props) {
+export function GroupFixes({ rows, hits, managers, date, thresholds, onCorrect, assignmentOnly, initialGroup }: Props) {
   const groups = useMemo(() => groupRows(hits), [hits])
-  const [chosen, choose] = useState<Group | undefined>(initialGroup)
+  const [chosen, choose] = useState<Group | undefined>(assignmentOnly ? 'manager' : initialGroup)
   const active = chosen && groups[chosen].length ? chosen : keys.find(key => groups[key].length)
   const [revision, reset] = useState(0)
   const [pendingDates, setPendingDates] = useState<Record<number, string>>({})
@@ -53,20 +54,20 @@ export function GroupFixes({ rows, hits, managers, date, thresholds, onCorrect, 
   }
   return <section className="fixes" aria-labelledby="fixes-title" data-testid="group-fixes">
     <div className="fix-bar">
-      <h2 id="fixes-title" tabIndex={-1}>Group fixes</h2>
+      <h2 id="fixes-title" tabIndex={-1}>{assignmentOnly ? 'Assign a hiring manager' : 'Group fixes'}</h2>
       <p aria-live="polite">{hits.size
-        ? `${plural(hits.size, 'excluded row')} in view · A record can need more than one fix.`
+        ? `${plural(hits.size, 'open record')} in view · A record can need more than one fix.`
         : rows.some(row => row.outcome === 'held')
-          ? 'No excluded records match these filters. Clear filters to review the rest.'
+          ? 'No open records match these filters. Clear filters to review the rest.'
           : 'No records left to review.'}</p>
     </div>
     {active && <>
-      <div className="fix-groups" role="group" aria-label="Issue groups">
+      {!assignmentOnly && <div className="fix-groups" role="group" aria-label="Issue groups">
         {keys.map(key => <button key={key} type="button" data-testid={'fix-' + key}
           disabled={!groups[key].length} aria-pressed={active === key} onClick={() => choose(key)}>
           {labels[key]} <span>{groups[key].length.toLocaleString()}</span>
         </button>)}
-      </div>
+      </div>}
       <div className="panel fix-editor" key={revision}>
         {active === 'manager' && <Assignments {...editor} managers={managers} />}
         {active === 'dates' && <DateEditor {...editor} date={date} values={pendingDates} setValues={setPendingDates} />}
@@ -75,19 +76,6 @@ export function GroupFixes({ rows, hits, managers, date, thresholds, onCorrect, 
       </div>
     </>}
   </section>
-}
-
-function usePage(rows: RecordRow[]) {
-  const [page, setPage] = useState(0)
-  const count = Math.ceil(rows.length / PAGE_SIZE)
-  const current = Math.min(page, count - 1)
-  const start = current * PAGE_SIZE
-  const pager = count > 1 && <div className="fix-bar">
-    <button type="button" className="btn btn-ghost" disabled={!current} onClick={() => setPage(current - 1)}>Previous group page</button>
-    <span>Page {current + 1} of {count}</span>
-    <button type="button" className="btn btn-ghost" disabled={current + 1 === count} onClick={() => setPage(current + 1)}>Next group page</button>
-  </div>
-  return { visible: rows.slice(start, start + PAGE_SIZE), pager, current }
 }
 
 function Identity({ row }: { row: RecordRow }) {
@@ -131,7 +119,9 @@ function AssignmentGuidance({ row, result }: { row: RecordRow; result: ReturnTyp
         ? 'Check progress and agreed timing.' : ruleFor(row.status)?.action}</small></>
       : result.outcome === 'below'
         ? <>Stays out of drafts<small>Assign now or wait until follow-up is due.</small></>
-        : <>Still excluded<small>{row.age === null ? 'Confirm when this status began.' : result.label}</small></>}</span>
+        : result.question
+          ? <>Question in draft<small>Ask when this status began.</small></>
+          : <>Still excluded<small>{result.label}</small></>}</span>
   </>
 }
 
@@ -151,6 +141,8 @@ function Assignment({ rows, thresholds, managers, onCorrect }: Editor & { manage
   const low = rows.filter(row => row.priority === 'low').length
   const due = chosen.filter(r => results.get(r)?.outcome === 'included').length
   const waiting = chosen.filter(r => results.get(r)?.outcome === 'below').length
+  const questions = chosen.filter(r => results.get(r)?.question).length
+  const excluded = chosen.length - due - waiting - questions
   return <>
     <label className="fix-select"><input type="checkbox" checked={all} data-testid="select-all-manager"
       ref={el => { if (el) el.indeterminate = !all && chosen.length > 0 }}
@@ -183,21 +175,13 @@ function Assignment({ rows, thresholds, managers, onCorrect }: Editor & { manage
         autoComplete="off" aria-invalid={invalid} onChange={e => setName(e.target.value)} /></label>}
       <p role="status" data-testid="assignment-preview">{invalid ? 'Use a plain name without HTML tags.' :
         !chosen.length ? 'Select records to preview changes to drafts.' :
-        <>{manager && <strong>{manager} · </strong>}{due} added to draft · {waiting} still waiting · {chosen.length - due - waiting} still excluded</>}</p>
+        <>{manager && <strong>{manager} · </strong>}{due} for follow-up · {waiting} still waiting · {plural(questions, 'question')}
+          {excluded > 0 && ' · ' + excluded + ' still excluded'}</>}</p>
       <button type="button" className="btn btn-primary" data-testid="apply-manager" disabled={!manager || invalid || !chosen.length}
         onClick={() => onCorrect({ kind: 'manager', manager, rows: chosen.map(row => row.row) })}>
         {chosen.length ? 'Assign ' + chosen.length + ' selected' : 'Assign manager'}</button>
     </div>
   </>
-}
-
-const dateQuestions = {
-  'Interview Requested': 'When was the interview requested?',
-  'Interview Scheduled': 'When was the booking made?',
-  'Send Assessment': 'When did this stage start?',
-  'Offer Sent': 'When was the offer sent?',
-  'New candidate': 'When did the application arrive?',
-  'Assessment Completed': 'When was the assessment completed?',
 }
 
 function DateEditor({ rows, date, thresholds, onCorrect, values, setValues }: Editor & {
@@ -241,7 +225,7 @@ function DateEditor({ rows, date, thresholds, onCorrect, values, setValues }: Ed
             </td>
             <td id={'result-' + row.row} aria-live="polite" className={error ? 'fix-error' : ''}>
               {error ? 'Enter a real date on or before ' + formatDate(date) : value ? predict(row, 'dates', thresholds, age).label
-                : rule ? dateQuestions[rule.status] : 'When did this stage begin?'}
+                : rule ? DATE_PROMPTS[rule.status] : 'When did this stage begin?'}
             </td>
           </tr>
         })}</tbody>

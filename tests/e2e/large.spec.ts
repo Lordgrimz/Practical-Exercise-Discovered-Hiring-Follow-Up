@@ -111,7 +111,9 @@ test('10,000 applications stay accessible to the last row and the last downloade
     expect(data.every(r => r[3] === '29' && r[4] === '2' && r[5] === 'Configured wait exceeded.'
       && r[6] === 'Review the application and record the next step.')).toBe(true)
   }
+  await expect(page.getByTestId('review-toggle')).toHaveText('Review 200 unassigned')
   await page.getByTestId('review-toggle').click()
+  await expect(page.getByTestId('route-assign')).toHaveAttribute('aria-pressed', 'true')
   const reviewPages = page.getByRole('navigation', {name: /Candidate pages/})
   await expect(reviewPages).toContainText('200 of 200 records')
   await reviewPages.getByLabel('Last page').click()
@@ -126,9 +128,9 @@ test('10,000 applications stay accessible to the last row and the last downloade
   await page.getByTestId('apply-manager').click()
   await expect(page.getByTestId('candidate-row')).toHaveCount(0)
   await page.getByTestId('managers-tab').click()
-  await expect(managers.first()).toContainText('5,100 in email')
+  await expect(managers.first()).toContainText('5,100 for follow-up')
   await page.getByRole('button', { name: 'Undo last change' }).click()
-  await expect(page.getByTestId('review-toggle')).toHaveText('Review 200 excluded')
+  await expect(page.getByTestId('review-toggle')).toHaveText('Review 200 unassigned')
   await page.getByTestId('candidates-tab').click()
   await expect(page.getByTestId('group-fixes')).toHaveCount(0)
   const pages = page.getByRole('navigation', {name: /Candidate pages/})

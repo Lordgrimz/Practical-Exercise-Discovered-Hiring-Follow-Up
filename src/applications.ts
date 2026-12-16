@@ -137,12 +137,15 @@ export function analyzeApplications(parsed: ParsedCsv, date: string, thresholds:
       row.invalidFields = invalidFields
       for (const field of invalidFields) row[field] = v[field]
     }
-    if (dateResult.ok) norm.date = toIso(dateResult.date)
+    if (dateResult.ok) {
+      row.statusDateIso = toIso(dateResult.date)
+      norm.date = row.statusDateIso
+      row.age = today - dayNumber(dateResult.date)
+    }
     else if (dateResult.future) {
       norm.date = toIso(dateResult.future)
       row.futureDate = true
     }
-    if (dateResult.ok) row.age = today - dayNumber(dateResult.date)
     const key = norm.email && norm.job ? JSON.stringify([norm.email, norm.job]) : null
     const signature = JSON.stringify([norm.name, norm.manager, norm.status, norm.date])
     rows.push(row)
@@ -192,6 +195,7 @@ export function analyzeApplications(parsed: ParsedCsv, date: string, thresholds:
         outcome: 'held',
         priority: 'medium',
         conflict,
+        conflictSize: group.length,
         reason: `Rows ${rowList} conflict for this application: ${differ} ${differ.includes(',') ? 'differ' : 'differs'}. No row is chosen automatically.`,
         action: 'Compare the versions and choose the current record in Group fixes if you can verify it.',
       })
